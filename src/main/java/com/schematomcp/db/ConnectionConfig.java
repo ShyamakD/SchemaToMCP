@@ -124,6 +124,18 @@ public final class ConnectionConfig {
     }
 
     /**
+     * Returns a copy of the password characters.
+     *
+     * <p>The returned array is a defensive copy; callers may clear it after use. The password is
+     * never included in {@link #jdbcUrl()} or {@link #toString()}.</p>
+     *
+     * @return a new array containing the password characters; never {@code null}
+     */
+    public char[] password() {
+        return password.clone();
+    }
+
+    /**
      * Opens a new JDBC connection using this configuration.
      *
      * @return a new connection that the caller must close

@@ -99,3 +99,26 @@
     -fx-border-color: #d0d5dd;
     -fx-border-radius: 4;
 }
+
+.test-toolbar {
+    -fx-padding: 0 0 4 0;
+}
+
+.test-status {
+    -fx-text-fill: #344054;
+    -fx-font-weight: bold;
+}
+
+.test-message {
+    -fx-text-fill: #475467;
+}
+
+.test-message-error {
+    -fx-text-fill: #b42318;
+    -fx-font-weight: bold;
+}
+
+.mono-area {
+    -fx-font-family: "SF Mono", "Menlo", "Consolas", monospace;
+    -fx-font-size: 12px;
+}

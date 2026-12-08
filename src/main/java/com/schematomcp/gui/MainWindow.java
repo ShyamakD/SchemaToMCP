@@ -3,6 +3,7 @@ package com.schematomcp.gui;
 import com.schematomcp.core.PlanFile;
 import com.schematomcp.gui.screens.GenerateScreen;
 import com.schematomcp.gui.screens.SchemaMapScreen;
+import com.schematomcp.gui.screens.TestScreen;
 import com.schematomcp.gui.screens.ToolMapScreen;
 import java.io.File;
 import java.io.IOException;
@@ -67,6 +68,7 @@ public final class MainWindow {
     private final Button backButton = new Button("Back");
     private final Button nextButton = new Button("Next");
     private final HBox stepBar = new HBox(8);
+    private final TestScreen testScreen = new TestScreen();
 
     private int currentIndex;
     private Task<Void> runningTask;
@@ -86,7 +88,10 @@ public final class MainWindow {
 
         buildUi();
         showScreen(0);
-        stage.setOnCloseRequest(event -> executor.shutdownNow());
+        stage.setOnCloseRequest(event -> {
+            testScreen.shutdown();
+            executor.shutdownNow();
+        });
     }
 
     /**
@@ -104,7 +109,7 @@ public final class MainWindow {
         list.add(new SchemaMapScreen());
         list.add(new ToolMapScreen());
         list.add(new GenerateScreen());
-        list.add(new PlaceholderScreen("Test"));
+        list.add(testScreen);
         return list;
     }
 
@@ -171,6 +176,7 @@ public final class MainWindow {
         savePlanItem.setOnAction(event -> savePlan());
         MenuItem exit = new MenuItem("Exit");
         exit.setOnAction(event -> {
+            testScreen.shutdown();
             executor.shutdownNow();
             stage.close();
         });
