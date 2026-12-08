@@ -120,13 +120,13 @@ public final class GenerationPipeline {
         SimpleConnectionPool pool = new SimpleConnectionPool(request.config()::open);
         Stage stage = Stage.INTROSPECT;
         boolean stageOpen = false;
-        Path staging = null;
+        SchemaModel model;
+        ToolPlan plan;
         try {
             progress.stageStarted(stage, 0);
             stageOpen = true;
             cancel.throwIfCancelled();
-            SchemaModel model = introspect(request, pool, suppress(progress, Stage.INTROSPECT),
-                    cancel);
+            model = introspect(request, pool, suppress(progress, Stage.INTROSPECT), cancel);
             progress.stageFinished(stage, StageResult.SUCCESS);
             stageOpen = false;
 
@@ -134,11 +134,60 @@ public final class GenerationPipeline {
             progress.stageStarted(stage, 0);
             stageOpen = true;
             cancel.throwIfCancelled();
-            ToolPlan plan = plan(model, request);
+            plan = plan(model, request);
             progress.stageFinished(stage, StageResult.SUCCESS);
             stageOpen = false;
+        } catch (PipelineException e) {
+            finishOpenStage(progress, stage, stageOpen, e.exitCode(), cancel);
+            throw e;
+        } catch (CancellationException e) {
+            finishOpenStage(progress, stage, stageOpen, EXIT_CANCELLED, cancel);
+            throw new PipelineException(stage, EXIT_CANCELLED, "Cancelled", e);
+        } catch (RuntimeException e) {
+            finishOpenStage(progress, stage, stageOpen, EXIT_IO, cancel);
+            throw failure(stage, e, cancel, EXIT_IO, "Unexpected error");
+        } finally {
+            pool.shutdown();
+        }
+        return runStages(request, model, plan, progress, cancel, startNanos);
+    }
 
-            stage = Stage.ENHANCE;
+    /**
+     * Runs only the post-planning stages for an already edited plan: enhance (reported skipped),
+     * validate, render, compile and publish.
+     *
+     * <p>The caller has already introspected the schema and built the plan, for example on the
+     * GUI Tool Map screen. This method creates and always shuts down its own connection pool. It
+     * shares its rollback, cancellation, exit-code mapping and staging cleanup with
+     * {@link #run(GenerationRequest, ProgressListener, CancellationToken)}.</p>
+     *
+     * @param request  generation request
+     * @param model    introspected schema
+     * @param plan     edited tool plan to generate
+     * @param listener progress listener, may be {@code null}
+     * @param token    cancellation token, may be {@code null}
+     * @return the result of a successful run
+     * @throws PipelineException when a stage fails or the run is cancelled
+     */
+    public GenerationResult generate(GenerationRequest request, SchemaModel model, ToolPlan plan,
+                                     ProgressListener listener, CancellationToken token)
+            throws PipelineException {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(model, "model");
+        Objects.requireNonNull(plan, "plan");
+        ProgressListener progress = listener == null ? ProgressListener.NOOP : listener;
+        CancellationToken cancel = token == null ? new CancellationToken() : token;
+        return runStages(request, model, plan, progress, cancel, System.nanoTime());
+    }
+
+    private GenerationResult runStages(GenerationRequest request, SchemaModel model, ToolPlan plan,
+                                       ProgressListener progress, CancellationToken cancel,
+                                       long startNanos) throws PipelineException {
+        SimpleConnectionPool pool = new SimpleConnectionPool(request.config()::open);
+        Stage stage = Stage.ENHANCE;
+        boolean stageOpen = false;
+        Path staging = null;
+        try {
             progress.stageStarted(stage, 0);
             stageOpen = true;
             progress.log(LogLevel.INFO, "AI description enhancement skipped: not configured");

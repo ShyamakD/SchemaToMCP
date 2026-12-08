@@ -1,6 +1,11 @@
 package com.schematomcp.gui;
 
+import com.schematomcp.core.PlanFile;
+import com.schematomcp.gui.screens.GenerateScreen;
 import com.schematomcp.gui.screens.SchemaMapScreen;
+import com.schematomcp.gui.screens.ToolMapScreen;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +35,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 /**
@@ -96,8 +102,8 @@ public final class MainWindow {
         List<WizardScreen> list = new ArrayList<>();
         list.add(loadConnectScreen());
         list.add(new SchemaMapScreen());
-        list.add(new PlaceholderScreen("Tool Map"));
-        list.add(new PlaceholderScreen("Generate"));
+        list.add(new ToolMapScreen());
+        list.add(new GenerateScreen());
         list.add(new PlaceholderScreen("Test"));
         return list;
     }
@@ -158,17 +164,49 @@ public final class MainWindow {
     }
 
     private MenuBar buildMenuBar() {
+        MenuItem openPlan = new MenuItem("Open plan (later)");
+        openPlan.setDisable(true);
+        MenuItem savePlanItem = new MenuItem("Save plan");
+        savePlanItem.disableProperty().bind(state.plan().isNull());
+        savePlanItem.setOnAction(event -> savePlan());
         MenuItem exit = new MenuItem("Exit");
         exit.setOnAction(event -> {
             executor.shutdownNow();
             stage.close();
         });
-        Menu file = new Menu("File", null, exit);
+        Menu file = new Menu("File", null, openPlan, savePlanItem, exit);
 
         MenuItem about = new MenuItem("About");
         about.setOnAction(event -> showAbout());
         Menu help = new Menu("Help", null, about);
         return new MenuBar(file, help);
+    }
+
+    private void savePlan() {
+        clearError();
+        var plan = state.plan().get();
+        var config = state.config().get();
+        if (plan == null || config == null) {
+            showError("There is no plan to save.", null);
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Save plan");
+        chooser.setInitialFileName("schematomcp.plan.json");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Plan file", "*.json"));
+        File file = chooser.showSaveDialog(stage);
+        if (file == null) {
+            return;
+        }
+        try {
+            PlanFile.save(file.toPath(), new PlanFile("1.0", config.jdbcUrl(), config.user(),
+                    state.schema().get(), state.selection().get(), plan, state.output().get()));
+            statusLabel.textProperty().unbind();
+            statusLabel.setText("Plan saved to " + file.getAbsolutePath());
+        } catch (IOException e) {
+            showError("Could not save plan.", e);
+        }
     }
 
     private Node buildBottom() {

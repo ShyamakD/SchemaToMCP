@@ -1,0 +1,268 @@
+package com.schematomcp.gui.screens;
+
+import com.schematomcp.core.OutputOptions;
+import com.schematomcp.gui.WizardScreen;
+import com.schematomcp.gui.WizardState;
+import com.schematomcp.gui.diagram.MermaidView;
+import com.schematomcp.gui.diagram.ToolDiagramBuilder;
+import com.schematomcp.model.SchemaModel;
+import com.schematomcp.model.ToolDef;
+import com.schematomcp.model.ToolPlan;
+import com.schematomcp.plan.PlannerOptions;
+import com.schematomcp.plan.Selection;
+import com.schematomcp.plan.ToolEdits;
+import com.schematomcp.plan.ToolPlanner;
+import java.util.Optional;
+import javafx.animation.PauseTransition;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ObservableBooleanValue;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Separator;
+import javafx.scene.control.SplitPane;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import javafx.util.Duration;
+
+/**
+ * Tool Map screen: review and edit planned tools and choose output options.
+ *
+ * <p>The left side lists tools with a table filter, the centre shows a live Mermaid flowchart of
+ * enabled tools, and the right side edits the selected tool plus the output options. Every valid
+ * edit is written immediately to the shared {@link WizardState#plan()}.</p>
+ */
+public final class ToolMapScreen implements WizardScreen {
+
+    private final BorderPane root = new BorderPane();
+    private final ToolTableView toolView = new ToolTableView();
+    private final MermaidView diagram = new MermaidView();
+    private final PauseTransition debounce = new PauseTransition(Duration.millis(300));
+    private final SimpleBooleanProperty valid = new SimpleBooleanProperty(false);
+    private final OutputOptionsForm outputForm = new OutputOptionsForm();
+    private final ToolDetailsPanel details;
+
+    private WizardState state;
+    private ToolPlan currentPlan;
+    private ToolPlan defaultPlan;
+    private int selectedPlanIndex = -1;
+
+    /**
+     * Creates the Tool Map screen.
+     */
+    public ToolMapScreen() {
+        details = new ToolDetailsPanel(new DetailsHost());
+        toolView.setListener(new ToolViewListener());
+        buildUi();
+        debounce.setOnFinished(event -> renderDiagram());
+        outputForm.setOnChanged(this::updateValidity);
+    }
+
+    @Override
+    public String title() {
+        return "Tool Map";
+    }
+
+    @Override
+    public Node content() {
+        return root;
+    }
+
+    @Override
+    public ObservableBooleanValue valid() {
+        return valid;
+    }
+
+    @Override
+    public void onEnter(WizardState state) {
+        this.state = state;
+        ToolPlan plan = state.plan().get();
+        currentPlan = plan;
+        defaultPlan = defaultPlanFor(state, plan);
+        selectedPlanIndex = plan != null && !plan.tools().isEmpty() ? 0 : -1;
+        toolView.update(plan, selectedPlanIndex);
+
+        OutputOptions existing = state.output().get();
+        if (existing != null) {
+            outputForm.setOptions(existing);
+        } else {
+            outputForm.setDefaults(defaultServerName(plan), defaultJavaPackage(plan),
+                    "com.example", "", false);
+        }
+        updateValidity();
+        scheduleRender();
+    }
+
+    @Override
+    public javafx.concurrent.Task<Void> onNext(WizardState state) {
+        if (state != null) {
+            state.output().set(outputForm.toOptions());
+        }
+        return null;
+    }
+
+    private void buildUi() {
+        root.setPadding(new Insets(10));
+        SplitPane split = new SplitPane(toolView, buildCenter(), buildRight());
+        split.setDividerPositions(0.33, 0.66);
+        root.setCenter(split);
+    }
+
+    private Node buildCenter() {
+        Label heading = new Label("Tool diagram");
+        heading.getStyleClass().add("section-title");
+        Button zoomIn = new Button("Zoom in");
+        Button zoomOut = new Button("Zoom out");
+        Button fit = new Button("Fit");
+        zoomIn.setOnAction(event -> diagram.zoomIn());
+        zoomOut.setOnAction(event -> diagram.zoomOut());
+        fit.setOnAction(event -> diagram.fit());
+        HBox controls = new HBox(8, zoomIn, zoomOut, fit);
+        controls.setAlignment(Pos.CENTER_LEFT);
+
+        BorderPane pane = new BorderPane();
+        pane.setTop(new VBox(8, heading, controls));
+        BorderPane.setMargin(pane.getTop(), new Insets(0, 0, 8, 0));
+        pane.setCenter(diagram);
+        return pane;
+    }
+
+    private Node buildRight() {
+        VBox content = new VBox(10, details, new Separator(), outputForm);
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setMinWidth(340);
+        return scroll;
+    }
+
+    private void toggleEnabled(ToolDef tool, boolean enabled) {
+        int planIndex = planIndexOf(tool);
+        if (planIndex >= 0 && currentPlan != null) {
+            applyPlan(ToolEdits.replace(currentPlan, planIndex, ToolEdits.enable(tool, enabled)));
+        }
+    }
+
+    private void applyPlan(ToolPlan updated) {
+        currentPlan = updated;
+        if (state != null) {
+            state.plan().set(updated);
+        }
+        updateValidity();
+        toolView.update(updated, selectedPlanIndex);
+        scheduleRender();
+    }
+
+    private void updateValidity() {
+        boolean planValid = currentPlan != null && ToolEdits.planErrors(currentPlan).isEmpty();
+        valid.set(planValid && outputForm.isComplete());
+    }
+
+    private void scheduleRender() {
+        debounce.stop();
+        debounce.playFromStart();
+    }
+
+    private void renderDiagram() {
+        if (currentPlan == null) {
+            diagram.render("flowchart LR\n    server[\"\"]");
+        } else {
+            diagram.render(ToolDiagramBuilder.build(currentPlan));
+        }
+    }
+
+    private int planIndexOf(ToolDef target) {
+        if (target == null || currentPlan == null) {
+            return -1;
+        }
+        for (int i = 0; i < currentPlan.tools().size(); i++) {
+            if (currentPlan.tools().get(i) == target) {
+                return i;
+            }
+        }
+        return currentPlan.tools().indexOf(target);
+    }
+
+    private static ToolPlan defaultPlanFor(WizardState state, ToolPlan plan) {
+        if (plan == null) {
+            return null;
+        }
+        SchemaModel model = state.model().get();
+        if (model == null) {
+            return plan;
+        }
+        Selection selection = state.selection().get();
+        if (selection == null) {
+            selection = Selection.defaults(model);
+        }
+        try {
+            return ToolPlanner.plan(model, selection,
+                    new PlannerOptions(plan.serverName(), plan.javaPackage()));
+        } catch (RuntimeException e) {
+            return plan;
+        }
+    }
+
+    private static String defaultServerName(ToolPlan plan) {
+        return plan == null || plan.serverName() == null || plan.serverName().isBlank()
+                ? "mcp-server" : plan.serverName();
+    }
+
+    private static String defaultJavaPackage(ToolPlan plan) {
+        return plan == null || plan.javaPackage() == null || plan.javaPackage().isBlank()
+                ? "com.example.mcp" : plan.javaPackage();
+    }
+
+    private final class ToolViewListener implements ToolTableView.Listener {
+
+        @Override
+        public void toolSelected(ToolDef tool) {
+            selectedPlanIndex = toolView.selectedPlanIndex();
+            details.setTool(selectedPlanIndex, tool);
+        }
+
+        @Override
+        public void enabledToggled(ToolDef tool, boolean enabled) {
+            toggleEnabled(tool, enabled);
+        }
+    }
+
+    private final class DetailsHost implements ToolDetailsPanel.Host {
+
+        @Override
+        public Optional<String> validateName(int index, String candidate) {
+            if (currentPlan == null) {
+                return Optional.of("No tool plan is available.");
+            }
+            return ToolEdits.nameError(candidate, currentPlan.tools(), index);
+        }
+
+        @Override
+        public void applyTool(int index, ToolDef updated) {
+            if (currentPlan == null || index < 0 || index >= currentPlan.tools().size()) {
+                return;
+            }
+            applyPlan(ToolEdits.replace(currentPlan, index, updated));
+        }
+
+        @Override
+        public ToolDef resetTool(int index) {
+            if (defaultPlan == null || index < 0 || index >= defaultPlan.tools().size()) {
+                return null;
+            }
+            ToolDef restored = defaultPlan.tools().get(index);
+            if (currentPlan != null && index < currentPlan.tools().size()) {
+                applyPlan(ToolEdits.replace(currentPlan, index, restored));
+            }
+            return restored;
+        }
+
+        @Override
+        public SchemaModel schemaModel() {
+            return state == null ? null : state.model().get();
+        }
+    }
+}

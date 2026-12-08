@@ -1,5 +1,6 @@
 package com.schematomcp.gui;
 
+import com.schematomcp.core.GenerationResult;
 import com.schematomcp.core.OutputOptions;
 import com.schematomcp.db.ConnectionConfig;
 import com.schematomcp.model.SchemaModel;
@@ -29,6 +30,7 @@ public final class WizardState {
     private final ObjectProperty<Selection> selection = new SimpleObjectProperty<>();
     private final ObjectProperty<ToolPlan> plan = new SimpleObjectProperty<>();
     private final ObjectProperty<OutputOptions> output = new SimpleObjectProperty<>();
+    private final ObjectProperty<GenerationResult> result = new SimpleObjectProperty<>();
 
     /**
      * Creates a new wizard state backed by the given executor.
@@ -110,5 +112,14 @@ public final class WizardState {
      */
     public ObjectProperty<OutputOptions> output() {
         return output;
+    }
+
+    /**
+     * Returns the result of the last successful generation run.
+     *
+     * @return generation result property, {@code null} before a successful run
+     */
+    public ObjectProperty<GenerationResult> result() {
+        return result;
     }
 }
