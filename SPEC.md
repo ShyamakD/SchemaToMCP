@@ -38,7 +38,7 @@ Implement each by hand in project code (not hidden in a library). Libraries OK f
 - Validation: parallel `EXPLAIN`, in-process compile.
 - Atomic, cancellable, rollback-safe file output.
 - JavaFX GUI with all five screens. CLI with flags.
-- Save/load plan file `schematomcp.plan.json`.
+- Save/load plan file `.schematomcp/plan.json`.
 - Optional AI step: improve tool descriptions only (section 13). Everything works with AI off.
 
 ### 3.2 Out of scope (MUST NOT build)
@@ -208,7 +208,7 @@ public record RenderedFile(Path relativePath, String content) {}
 ```
 
 ### 7.6 Plan file
-`schematomcp.plan.json`: spec version, connection URL WITHOUT password, username, schema, `Selection`, `ToolPlan` (incl. user edits), output options. MUST NOT store password or AI key. Loading re-introspects and reports missing tables/columns.
+`.schematomcp/plan.json`: spec version, connection URL WITHOUT password, username, schema, `Selection`, `ToolPlan` (incl. user edits), output options. MUST NOT store password or AI key. Loading re-introspects and reports missing tables/columns.
 
 ## 8. Pipeline stages in detail
 
@@ -332,15 +332,15 @@ LIMIT ? OFFSET ?
 ```
 <output-dir>/
 ├── pom.xml, README.md, .env.example, .gitignore
-├── schematomcp.plan.json
-├── .schematomcp/manifest.json
+├── .schematomcp/plan.json, manifest.json
 └── src/main/java/<pkgPath>/
     ├── McpServer.java            # main(): --stdio (default) | --http --port N --host H
     ├── protocol/ JsonRpc.java, McpDispatcher.java
     ├── transport/ StdioTransport.java, HttpTransport.java
     ├── db/ Database.java         # HikariCP from env vars, read-only
-    └── tools/ Tool.java (interface: name(), definition() JSON, call(JsonNode args)),
-               ToolRegistry.java, ToolSupport.java (row->JSON, arg parsing, limit/offset clamp),
+    ├── core/ Tool.java (interface: name(), definition() JSON, call(JsonNode args)),
+    │         ToolSupport.java (row->JSON, arg parsing, limit/offset clamp)
+    └── tools/ ToolRegistry.java,
                <Entity>Tools.java (one class per table, one inner Tool per ToolDef)
 ```
 

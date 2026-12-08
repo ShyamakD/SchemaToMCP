@@ -32,7 +32,7 @@ import java.util.concurrent.Future;
  *
  * <p>Files are rendered from classpath templates and written in parallel, one task per file,
  * while a {@link Manifest} records their sizes and SHA-256 hashes. After the project files the
- * generator writes {@code schematomcp.plan.json} and finally the manifest itself. Failures are
+ * generator writes {@code .schematomcp/plan.json} and finally the manifest itself. Failures are
  * reported as {@link IOException}s naming the file; this class never deletes the staging
  * directory, leaving cleanup to the caller.</p>
  */
@@ -58,7 +58,7 @@ public final class CodeGenerator {
     private static final Path README_PATH = Path.of("README.md");
     private static final Path ENV_PATH = Path.of(".env.example");
     private static final Path GITIGNORE_PATH = Path.of(".gitignore");
-    private static final Path PLAN_PATH = Path.of("schematomcp.plan.json");
+    private static final Path PLAN_PATH = Path.of(".schematomcp", "plan.json");
 
     private final ExecutorService executor;
     /**
@@ -209,9 +209,9 @@ public final class CodeGenerator {
                 Template.render(load("HttpTransport.java.tmpl"), packageModel(options))));
         files.add(new RenderedFile(javaPath(options.javaPackage(), "db", "Database.java"),
                 Template.render(load("Database.java.tmpl"), packageModel(options))));
-        files.add(new RenderedFile(javaPath(options.javaPackage(), "tools", "Tool.java"),
+        files.add(new RenderedFile(javaPath(options.javaPackage(), "core", "Tool.java"),
                 Template.render(load("Tool.java.tmpl"), packageModel(options))));
-        files.add(new RenderedFile(javaPath(options.javaPackage(), "tools", "ToolSupport.java"),
+        files.add(new RenderedFile(javaPath(options.javaPackage(), "core", "ToolSupport.java"),
                 Template.render(load("ToolSupport.java.tmpl"), packageModel(options))));
         files.add(new RenderedFile(javaPath(options.javaPackage(), "tools", "ToolRegistry.java"),
                 Template.render(load("ToolRegistry.java.tmpl"), ToolSourceRenderer.registryModel(plan, options))));

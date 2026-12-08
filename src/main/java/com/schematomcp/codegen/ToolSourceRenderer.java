@@ -72,6 +72,8 @@ final class ToolSourceRenderer {
         sb.append("import com.fasterxml.jackson.databind.ObjectMapper;\n");
         sb.append("import com.fasterxml.jackson.databind.node.ArrayNode;\n");
         sb.append("import com.fasterxml.jackson.databind.node.ObjectNode;\n");
+        sb.append("import ").append(javaPackage).append(".core.Tool;\n");
+        sb.append("import ").append(javaPackage).append(".core.ToolSupport;\n");
         sb.append("import ").append(javaPackage).append(".db.Database;\n");
         sb.append("import ").append(javaPackage).append(".protocol.JsonRpc;\n");
         sb.append("import java.sql.Connection;\n");

@@ -192,7 +192,7 @@ public final class MainWindow {
         }
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Save plan");
-        chooser.setInitialFileName("schematomcp.plan.json");
+        chooser.setInitialFileName("plan.json");
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("Plan file", "*.json"));
         File file = chooser.showSaveDialog(stage);

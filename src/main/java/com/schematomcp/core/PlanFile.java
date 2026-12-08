@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Persisted plan file ({@code schematomcp.plan.json}) holding everything needed to regenerate a
+ * Persisted plan file ({@code .schematomcp/plan.json}) holding everything needed to regenerate a
  * project except credentials.
  *
  * <p>The JDBC URL is sanitized on save: any {@code user:password@} userinfo and any

@@ -79,8 +79,8 @@ class CodeGeneratorTest {
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "transport", "StdioTransport.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "transport", "HttpTransport.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "db", "Database.java"),
-                Path.of("src", "main", "java", "com", "example", "shopmcp", "tools", "Tool.java"),
-                Path.of("src", "main", "java", "com", "example", "shopmcp", "tools", "ToolSupport.java"),
+                Path.of("src", "main", "java", "com", "example", "shopmcp", "core", "Tool.java"),
+                Path.of("src", "main", "java", "com", "example", "shopmcp", "core", "ToolSupport.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "tools", "ToolRegistry.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "tools", "CustomerTools.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "tools", "OrderItemTools.java"),
@@ -90,7 +90,7 @@ class CodeGeneratorTest {
         assertThat(root.resolve("README.md")).exists();
         assertThat(root.resolve(".env.example")).exists();
         assertThat(root.resolve(".gitignore")).exists();
-        assertThat(root.resolve("schematomcp.plan.json")).exists();
+        assertThat(root.resolve(".schematomcp/plan.json")).exists();
         assertThat(root.resolve(".schematomcp/manifest.json")).exists();
         assertThat(root.resolve("src/main/java/com/example/shopmcp/McpServer.java")).exists();
         assertThat(root.resolve("src/main/java/com/example/shopmcp/tools/CustomerTools.java")).exists();

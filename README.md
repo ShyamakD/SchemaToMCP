@@ -13,7 +13,7 @@ Full requirements and design: see [SPEC.md](SPEC.md).
 
 ## Prerequisites
 
-- **JDK 21**
+- **JDK 21** (JavaFX 21 does not start on newer JDKs such as 27; use `./run-gui.sh` to launch the GUI on JDK 21)
 - **Maven 3.9+**
 - **Docker** (for the sample database and Testcontainers-based tests)
 
@@ -58,7 +58,7 @@ java -jar target/schema-to-mcp.jar --cli --help
 | `--tables <t1,t2>` | Comma-separated tables to expose (default: all) |
 | `--hide <table.col,...>` | Columns to hide (never selected or returned) |
 | `--filter <table.col,...>` | Extra columns to allow as filters |
-| `--plan <file>` | Plan file to load (`schematomcp.plan.json`) |
+| `--plan <file>` | Plan file to load (`.schematomcp/plan.json`) |
 | `--out <dir>` | Output directory for the generated project (required) |
 | `--package <java.pkg>` | Java package for generated code (default `com.example.<db>mcp`) |
 | `--server-name <name>` | Generated server name (default `<db>-mcp`) |

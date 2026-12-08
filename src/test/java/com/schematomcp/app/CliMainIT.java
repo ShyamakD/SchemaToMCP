@@ -109,7 +109,7 @@ class CliMainIT {
 
         assertThat(code).isZero();
         assertThat(output.resolve("pom.xml")).isRegularFile();
-        assertThat(output.resolve("schematomcp.plan.json")).isRegularFile();
+        assertThat(output.resolve(".schematomcp/plan.json")).isRegularFile();
     }
 
     @Test
@@ -131,7 +131,7 @@ class CliMainIT {
                 environment()::get);
 
         assertThat(code).isZero();
-        ToolPlan plan = PlanFile.load(output.resolve("schematomcp.plan.json")).plan();
+        ToolPlan plan = PlanFile.load(output.resolve(".schematomcp/plan.json")).plan();
         ToolDef tool = plan.tools().stream()
                 .filter(candidate -> candidate.name().equals("get_order_by_id"))
                 .findFirst().orElseThrow(() -> new AssertionError("missing get_order_by_id"));
@@ -147,7 +147,7 @@ class CliMainIT {
                 environment()::get);
 
         assertThat(code).isZero();
-        ToolPlan plan = PlanFile.load(output.resolve("schematomcp.plan.json")).plan();
+        ToolPlan plan = PlanFile.load(output.resolve(".schematomcp/plan.json")).plan();
         assertThat(plan.tools()).isNotEmpty();
         assertThat(plan.tools()).allSatisfy(tool ->
                 assertThat(tool.table()).isEqualTo("customers"));
