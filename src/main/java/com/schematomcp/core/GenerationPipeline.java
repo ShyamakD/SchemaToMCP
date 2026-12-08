@@ -1,5 +1,7 @@
 package com.schematomcp.core;
 
+import com.schematomcp.ai.DescriptionEnhancer;
+import com.schematomcp.ai.EnhanceResult;
 import com.schematomcp.codegen.CodeGenerator;
 import com.schematomcp.db.SchemaIntrospector;
 import com.schematomcp.db.SimpleConnectionPool;
@@ -28,12 +30,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Runs the generation engine end to end: introspect, plan, enhance (skipped), validate, render,
+ * Runs the generation engine end to end: introspect, plan, enhance (optional), validate, render,
  * compile and publish.
  *
  * <p>The pipeline owns a {@link SimpleConnectionPool} for the duration of a run and always shuts
  * it down. Every stage reports lifecycle events on the supplied {@link ProgressListener}; the AI
- * enhancement stage is reported as {@link StageResult#SKIPPED}. Failures are translated into
+ * enhancement stage is reported as {@link StageResult#SKIPPED} when no enhancer is configured and
+ * otherwise improves only the titles and descriptions of the plan. Failures are translated into
  * {@link PipelineException}s carrying the failing stage and the process exit code defined by the
  * CLI contract.</p>
  *
@@ -82,23 +85,45 @@ public final class GenerationPipeline {
     }
 
     private final Hooks hooks;
+    private final DescriptionEnhancer enhancer;
 
     /**
-     * Creates a pipeline without test hooks.
+     * Creates a pipeline without test hooks and without AI description enhancement.
      */
     public GenerationPipeline() {
         this(new Hooks() {
-        });
+        }, null);
     }
 
     /**
-     * Creates a pipeline with test hooks.
+     * Creates a pipeline with test hooks and without AI description enhancement.
      *
      * @param hooks hooks invoked during rendering and publishing; {@code null} means none
      */
     public GenerationPipeline(Hooks hooks) {
+        this(hooks, null);
+    }
+
+    /**
+     * Creates a pipeline with test hooks and an optional AI description enhancer.
+     *
+     * @param hooks    hooks invoked during rendering and publishing; {@code null} means none
+     * @param enhancer enhancer run in the ENHANCE stage, or {@code null} to skip the stage
+     */
+    public GenerationPipeline(Hooks hooks, DescriptionEnhancer enhancer) {
         this.hooks = hooks == null ? new Hooks() {
         } : hooks;
+        this.enhancer = enhancer;
+    }
+
+    /**
+     * Creates a pipeline that runs AI description enhancement with no test hooks.
+     *
+     * @param enhancer enhancer run in the ENHANCE stage, or {@code null} to skip the stage
+     * @return a pipeline using the enhancer
+     */
+    public static GenerationPipeline withEnhancer(DescriptionEnhancer enhancer) {
+        return new GenerationPipeline(null, enhancer);
     }
 
     /**
@@ -153,8 +178,8 @@ public final class GenerationPipeline {
     }
 
     /**
-     * Runs only the post-planning stages for an already edited plan: enhance (reported skipped),
-     * validate, render, compile and publish.
+     * Runs only the post-planning stages for an already edited plan: optional enhance, validate,
+     * render, compile and publish.
      *
      * <p>The caller has already introspected the schema and built the plan, for example on the
      * GUI Tool Map screen. This method creates and always shuts down its own connection pool. It
@@ -187,18 +212,37 @@ public final class GenerationPipeline {
         Stage stage = Stage.ENHANCE;
         boolean stageOpen = false;
         Path staging = null;
+        ToolPlan effectivePlan = plan;
         try {
             progress.stageStarted(stage, 0);
             stageOpen = true;
-            progress.log(LogLevel.INFO, "AI description enhancement skipped: not configured");
-            progress.stageFinished(stage, StageResult.SKIPPED);
+            cancel.throwIfCancelled();
+            if (enhancer == null) {
+                progress.log(LogLevel.INFO, "AI description enhancement skipped: not configured");
+                progress.stageFinished(stage, StageResult.SKIPPED);
+            } else {
+                try {
+                    EnhanceResult enhanced = enhancer.enhance(plan, model, progress, cancel);
+                    effectivePlan = enhanced.plan();
+                    progress.log(LogLevel.INFO,
+                            "AI enhanced " + enhanced.changes().size() + " tool description(s)");
+                    progress.stageFinished(stage, StageResult.SUCCESS);
+                } catch (CancellationException e) {
+                    throw e;
+                } catch (RuntimeException e) {
+                    progress.log(LogLevel.WARN,
+                            "AI description enhancement failed; keeping deterministic text: "
+                                    + message(e));
+                    progress.stageFinished(stage, StageResult.SUCCESS);
+                }
+            }
             stageOpen = false;
 
             stage = Stage.VALIDATE;
-            progress.stageStarted(stage, enabledToolCount(plan));
+            progress.stageStarted(stage, enabledToolCount(effectivePlan));
             stageOpen = true;
             cancel.throwIfCancelled();
-            ValidationReport validation = validate(plan, model, pool,
+            ValidationReport validation = validate(effectivePlan, model, pool,
                     suppress(progress, Stage.VALIDATE), cancel);
             if (!validation.allPassed()) {
                 progress.stageFinished(stage, StageResult.FAILED);
@@ -213,9 +257,9 @@ public final class GenerationPipeline {
                 skip(progress, Stage.RENDER);
                 skip(progress, Stage.COMPILE);
                 skip(progress, Stage.PUBLISH);
-                return new GenerationResult(plan, validation,
+                return new GenerationResult(effectivePlan, validation,
                         new CompileReport(true, List.of("Skipped (dry run)")), null, null, 0,
-                        elapsed(startNanos), plan.warnings());
+                        elapsed(startNanos), effectivePlan.warnings());
             }
 
             Path target = Path.of(request.output().outputDir()).toAbsolutePath().normalize();
@@ -230,8 +274,8 @@ public final class GenerationPipeline {
             List<Path> files;
             ExecutorService renderExecutor = Executors.newFixedThreadPool(RENDER_THREADS);
             try {
-                files = new CodeGenerator(renderExecutor).render(plan, model, request.output(),
-                        staging, suppress(progress, Stage.RENDER), cancel);
+                files = new CodeGenerator(renderExecutor).render(effectivePlan, model,
+                        request.output(), staging, suppress(progress, Stage.RENDER), cancel);
             } finally {
                 renderExecutor.shutdownNow();
             }
@@ -264,8 +308,9 @@ public final class GenerationPipeline {
             progress.stageFinished(stage, StageResult.SUCCESS);
             stageOpen = false;
 
-            return new GenerationResult(plan, validation, compile, target, published.backup(),
-                    files.size() + 2, elapsed(startNanos), plan.warnings());
+            return new GenerationResult(effectivePlan, validation, compile, target,
+                    published.backup(), files.size() + 2, elapsed(startNanos),
+                    effectivePlan.warnings());
         } catch (PipelineException e) {
             finishOpenStage(progress, stage, stageOpen, e.exitCode(), cancel);
             cleanupStaging(staging);

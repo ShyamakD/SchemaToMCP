@@ -1,5 +1,8 @@
 package com.schematomcp.app;
 
+import com.schematomcp.ai.AiConfig;
+import com.schematomcp.ai.DescriptionEnhancer;
+import com.schematomcp.ai.OpenAiCompatibleClient;
 import com.schematomcp.core.CancellationToken;
 import com.schematomcp.core.GenerationPipeline;
 import com.schematomcp.core.GenerationRequest;
@@ -57,7 +60,7 @@ public final class CliMain {
               --package <java.pkg>      Java package (default: com.example.<db>mcp)
               --server-name <name>      Server name (default: <db>-mcp)
               --overwrite               Overwrite existing output (backs it up first)
-              --ai                      Improve tool descriptions with AI
+              --ai                      Improve tool descriptions with AI (needs AI_BASE_URL, AI_API_KEY, AI_MODEL)
               --dry-run                 INTROSPECT, PLAN, VALIDATE and print tools; write nothing
               --help                    Show this help and exit
 
@@ -108,9 +111,15 @@ public final class CliMain {
             printUsage(System.out);
             return 0;
         }
+        DescriptionEnhancer enhancer = null;
         if (flags.contains("--ai")) {
-            System.err.println(
-                    "Warning: the AI description step is not implemented yet; continuing without it.");
+            AiConfig aiConfig = AiConfig.fromEnv().orElse(null);
+            if (aiConfig == null) {
+                System.err.println("AI is not configured (set AI_BASE_URL, AI_API_KEY and AI_MODEL); "
+                        + "continuing without it.");
+            } else {
+                enhancer = new DescriptionEnhancer(new OpenAiCompatibleClient(aiConfig), 4);
+            }
         }
         String url = trimToNull(values.get("--url"));
         if (url == null) {
@@ -202,7 +211,9 @@ public final class CliMain {
         Runtime runtime = Runtime.getRuntime();
         runtime.addShutdownHook(shutdownHook);
         try {
-            GenerationResult result = new GenerationPipeline().run(request, listener, token);
+            GenerationPipeline pipeline = enhancer == null
+                    ? new GenerationPipeline() : GenerationPipeline.withEnhancer(enhancer);
+            GenerationResult result = pipeline.run(request, listener, token);
             for (String warning : result.warnings()) {
                 System.err.println("WARN " + warning);
             }

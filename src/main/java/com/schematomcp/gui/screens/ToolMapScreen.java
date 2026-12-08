@@ -1,5 +1,7 @@
 package com.schematomcp.gui.screens;
 
+import com.schematomcp.ai.AiConfig;
+import com.schematomcp.ai.EnhanceResult;
 import com.schematomcp.core.OutputOptions;
 import com.schematomcp.gui.WizardScreen;
 import com.schematomcp.gui.WizardState;
@@ -21,12 +23,15 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 /**
@@ -45,6 +50,9 @@ public final class ToolMapScreen implements WizardScreen {
     private final SimpleBooleanProperty valid = new SimpleBooleanProperty(false);
     private final OutputOptionsForm outputForm = new OutputOptionsForm();
     private final ToolDetailsPanel details;
+    private final Optional<AiConfig> aiConfig = AiConfig.fromEnv();
+    private final Button aiButton = new Button("Improve descriptions with AI");
+    private final ProgressIndicator aiProgress = new ProgressIndicator();
 
     private WizardState state;
     private ToolPlan currentPlan;
@@ -85,6 +93,7 @@ public final class ToolMapScreen implements WizardScreen {
         defaultPlan = defaultPlanFor(state, plan);
         selectedPlanIndex = plan != null && !plan.tools().isEmpty() ? 0 : -1;
         toolView.update(plan, selectedPlanIndex);
+        aiButton.setDisable(aiConfig.isEmpty() || plan == null);
 
         OutputOptions existing = state.output().get();
         if (existing != null) {
@@ -121,9 +130,14 @@ public final class ToolMapScreen implements WizardScreen {
         zoomIn.setOnAction(event -> diagram.zoomIn());
         zoomOut.setOnAction(event -> diagram.zoomOut());
         fit.setOnAction(event -> diagram.fit());
-        HBox controls = new HBox(8, zoomIn, zoomOut, fit);
+        aiButton.setTooltip(new Tooltip(aiConfig.isPresent()
+                ? "Improve tool titles and descriptions with AI"
+                : "Set AI_BASE_URL, AI_API_KEY and AI_MODEL to enable"));
+        aiButton.setDisable(aiConfig.isEmpty());
+        aiButton.setOnAction(event -> startAiEnhancement());
+        aiProgress.setVisible(false); aiProgress.setManaged(false);
+        HBox controls = new HBox(8, zoomIn, zoomOut, fit, aiButton, aiProgress);
         controls.setAlignment(Pos.CENTER_LEFT);
-
         BorderPane pane = new BorderPane();
         pane.setTop(new VBox(8, heading, controls));
         BorderPane.setMargin(pane.getTop(), new Insets(0, 0, 8, 0));
@@ -138,14 +152,12 @@ public final class ToolMapScreen implements WizardScreen {
         scroll.setMinWidth(340);
         return scroll;
     }
-
     private void toggleEnabled(ToolDef tool, boolean enabled) {
         int planIndex = planIndexOf(tool);
         if (planIndex >= 0 && currentPlan != null) {
             applyPlan(ToolEdits.replace(currentPlan, planIndex, ToolEdits.enable(tool, enabled)));
         }
     }
-
     private void applyPlan(ToolPlan updated) {
         currentPlan = updated;
         if (state != null) {
@@ -154,6 +166,25 @@ public final class ToolMapScreen implements WizardScreen {
         updateValidity();
         toolView.update(updated, selectedPlanIndex);
         scheduleRender();
+    }
+    private void startAiEnhancement() {
+        AiConfig config = aiConfig.orElse(null);
+        SchemaModel model = state == null ? null : state.model().get();
+        if (aiButton.isDisabled() || config == null || model == null || currentPlan == null) {
+            return;
+        }
+        aiButton.setDisable(true);
+        aiProgress.setVisible(true); aiProgress.setManaged(true);
+        AiDiffDialog.enhance(config, currentPlan, model, state.executor(), aiProgress,
+                this::finishAiEnhancement);
+    }
+    private void finishAiEnhancement(EnhanceResult result) {
+        aiProgress.setVisible(false); aiProgress.setManaged(false);
+        aiButton.setDisable(aiConfig.isEmpty() || currentPlan == null);
+        if (result == null) { return; }
+        Window owner = aiButton.getScene() == null ? null : aiButton.getScene().getWindow();
+        new AiDiffDialog(owner, result,
+                changes -> applyPlan(AiDiffDialog.apply(currentPlan, changes))).showAndWait();
     }
 
     private void updateValidity() {

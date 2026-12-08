@@ -63,11 +63,29 @@ java -jar target/schema-to-mcp.jar --cli --help
 | `--package <java.pkg>` | Java package for generated code (default `com.example.<db>mcp`) |
 | `--server-name <name>` | Generated server name (default `<db>-mcp`) |
 | `--overwrite` | Back up and replace an existing output directory |
-| `--ai` | Enable the optional AI description-improvement step |
+| `--ai` | Enable the optional AI description-improvement step (needs `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`) |
 | `--dry-run` | INTROSPECT, PLAN, VALIDATE, print tools; write nothing |
 
 Progress is printed to stderr. Exit codes: `0` ok, `1` user error, `2` DB connection error,
 `3` validation failure, `4` compile failure, `5` I/O failure, `130` cancelled.
+
+## Optional AI descriptions
+
+With `--ai` (CLI) or the **Improve descriptions with AI** button (Tool Map screen), SchemaToMCP can
+ask an OpenAI-compatible chat completion endpoint to rewrite tool titles and descriptions so they
+read better. It is entirely optional: everything works without it, and when it is not configured the
+step is simply skipped.
+
+Configuration is read from three environment variables only:
+
+- `AI_BASE_URL` — base URL of the endpoint, for example `https://api.openai.com/v1`
+- `AI_API_KEY` — API key sent as a bearer token
+- `AI_MODEL` — model name, for example `gpt-4o-mini`
+
+The AI step **never changes SQL, parameters or tool names** — only titles and descriptions. It is
+sent schema metadata only (table and column names, types, comments, foreign keys and the current
+tool texts); **no row data is ever sent**. If a request fails, the deterministic text is kept and a
+warning is logged. The API key is never printed, logged or written to any file.
 
 ## Documentation
 
