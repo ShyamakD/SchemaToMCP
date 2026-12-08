@@ -1,0 +1,147 @@
+package {{javaPackage}}.transport;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import {{javaPackage}}.db.Database;
+import {{javaPackage}}.protocol.McpDispatcher;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.concurrent.Executors;
+
+public final class HttpTransport {
+    private static final Set<String> SUPPORTED_VERSIONS = Set.of("2025-06-18", "2025-11-25", "2026-07-28");
+
+    private final McpDispatcher dispatcher;
+    private final Database database;
+    private final ObjectMapper mapper;
+    private final String host;
+    private final int port;
+    private HttpServer server;
+
+    public HttpTransport(McpDispatcher dispatcher, Database database, ObjectMapper mapper, String host, int port) {
+        this.dispatcher = dispatcher;
+        this.database = database;
+        this.mapper = mapper;
+        this.host = host;
+        this.port = port;
+    }
+
+    public void start() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(host, port), 0);
+        server.createContext("/mcp", this::handleMcp);
+        server.createContext("/health", this::handleHealth);
+        server.setExecutor(Executors.newThreadPerTaskExecutor(Thread.ofVirtual().factory()));
+        server.start();
+        System.err.println("MCP HTTP server listening on http://" + host + ":" + server.getAddress().getPort() + "/mcp");
+    }
+
+    public void stop() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    private void handleHealth(HttpExchange exchange) throws IOException {
+        try {
+            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+                sendJson(exchange, 405, mapper.createObjectNode().put("error", "Method not allowed"));
+                return;
+            }
+            database.healthCheck();
+            ObjectNode out = mapper.createObjectNode();
+            out.put("status", "ok");
+            sendJson(exchange, 200, out);
+        } catch (Exception e) {
+            ObjectNode out = mapper.createObjectNode();
+            out.put("status", "error");
+            sendJson(exchange, 500, out);
+        } finally {
+            exchange.close();
+        }
+    }
+
+    private void handleMcp(HttpExchange exchange) throws IOException {
+        try {
+            String method = exchange.getRequestMethod();
+            if ("GET".equalsIgnoreCase(method)) {
+                sendEmpty(exchange, 405);
+                return;
+            }
+            if (!"POST".equalsIgnoreCase(method)) {
+                sendEmpty(exchange, 405);
+                return;
+            }
+            if (!isOriginAllowed(exchange.getRequestHeaders())) {
+                sendJson(exchange, 403, error("Forbidden origin"));
+                return;
+            }
+            String version = exchange.getRequestHeaders().getFirst("MCP-Protocol-Version");
+            if (version != null && !version.isBlank() && !SUPPORTED_VERSIONS.contains(version)) {
+                sendJson(exchange, 400, error("Unsupported MCP-Protocol-Version"));
+                return;
+            }
+            String body;
+            try (InputStream in = exchange.getRequestBody()) {
+                body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            String response = dispatcher.handle(body);
+            if (response == null) {
+                sendEmpty(exchange, 202);
+                return;
+            }
+            sendJson(exchange, 200, response);
+        } catch (Exception e) {
+            sendJson(exchange, 500, error("Internal server error"));
+        } finally {
+            exchange.close();
+        }
+    }
+
+    private boolean isOriginAllowed(Headers headers) {
+        String origin = headers.getFirst("Origin");
+        if (origin == null || origin.isBlank()) {
+            return true;
+        }
+        try {
+            URI uri = URI.create(origin);
+            String hostName = uri.getHost();
+            String scheme = uri.getScheme();
+            return "http".equalsIgnoreCase(scheme)
+                    && ("localhost".equalsIgnoreCase(hostName) || "127.0.0.1".equals(hostName));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private ObjectNode error(String message) {
+        ObjectNode out = mapper.createObjectNode();
+        out.put("error", message);
+        return out;
+    }
+
+    private void sendJson(HttpExchange exchange, int status, ObjectNode body) throws IOException {
+        sendJson(exchange, status, mapper.writeValueAsString(body));
+    }
+
+    private void sendJson(HttpExchange exchange, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private void sendEmpty(HttpExchange exchange, int status) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        exchange.sendResponseHeaders(status, -1);
+    }
+}

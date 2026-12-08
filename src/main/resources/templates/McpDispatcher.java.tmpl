@@ -1,0 +1,96 @@
+package {{javaPackage}}.protocol;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import {{javaPackage}}.tools.ToolRegistry;
+import java.util.Set;
+
+public final class McpDispatcher {
+    private static final Set<String> SUPPORTED_VERSIONS = Set.of("2025-06-18", "2025-11-25", "2026-07-28");
+    private static final String DEFAULT_VERSION = "2025-11-25";
+    private static final String SERVER_VERSION = "1.0.0";
+    private static final String SERVER_NAME = {{serverNameLiteral}};
+    private static final String INSTRUCTIONS = {{instructionsLiteral}};
+
+    private final ObjectMapper mapper;
+    private final ToolRegistry tools;
+
+    public McpDispatcher(ObjectMapper mapper, ToolRegistry tools) {
+        this.mapper = mapper;
+        this.tools = tools;
+    }
+
+    public String handle(String payload) {
+        JsonNode node;
+        try {
+            node = mapper.readTree(payload);
+        } catch (JsonProcessingException e) {
+            return write(JsonRpc.error(mapper, null, JsonRpc.PARSE_ERROR, "Parse error"));
+        }
+        if (node == null || !node.isObject()) {
+            return write(JsonRpc.error(mapper, null, JsonRpc.INVALID_REQUEST, "Invalid Request"));
+        }
+        if (!JsonRpc.isValidRequest(node)) {
+            JsonNode id = node.has("id") ? node.get("id") : null;
+            return write(JsonRpc.error(mapper, id, JsonRpc.INVALID_REQUEST, "Invalid Request"));
+        }
+        String method = node.get("method").asText();
+        if (method.startsWith("notifications/")) {
+            return null;
+        }
+        if (JsonRpc.isNotification(node)) {
+            return null;
+        }
+        JsonNode id = node.get("id");
+        ObjectNode params = node.has("params") && node.get("params").isObject() ? (ObjectNode) node.get("params") : mapper.createObjectNode();
+        try {
+            JsonNode result = switch (method) {
+                case "initialize" -> initialize(params);
+                case "ping" -> mapper.createObjectNode();
+                case "tools/list" -> tools.listTools();
+                case "tools/call" -> tools.callTool(params);
+                default -> null;
+            };
+            if (result == null) {
+                return write(JsonRpc.error(mapper, id, JsonRpc.METHOD_NOT_FOUND, "Method not found: " + method));
+            }
+            return write(JsonRpc.result(mapper, id, result));
+        } catch (IllegalArgumentException e) {
+            return write(JsonRpc.error(mapper, id, JsonRpc.INVALID_PARAMS, safeMessage(e.getMessage(), "Invalid params")));
+        } catch (RuntimeException e) {
+            return write(JsonRpc.error(mapper, id, JsonRpc.INTERNAL_ERROR, "Internal error"));
+        }
+    }
+
+    private ObjectNode initialize(ObjectNode params) {
+        String requested = params.path("protocolVersion").asText(DEFAULT_VERSION);
+        String version = SUPPORTED_VERSIONS.contains(requested) ? requested : DEFAULT_VERSION;
+        ObjectNode out = mapper.createObjectNode();
+        out.put("protocolVersion", version);
+        ObjectNode capabilities = out.putObject("capabilities");
+        ObjectNode toolsCap = capabilities.putObject("tools");
+        toolsCap.put("listChanged", false);
+        ObjectNode serverInfo = out.putObject("serverInfo");
+        serverInfo.put("name", SERVER_NAME);
+        serverInfo.put("version", SERVER_VERSION);
+        out.put("instructions", INSTRUCTIONS);
+        return out;
+    }
+
+    private static String safeMessage(String message, String fallback) {
+        if (message == null || message.isBlank()) {
+            return fallback;
+        }
+        return message;
+    }
+
+    private String write(ObjectNode node) {
+        try {
+            return mapper.writeValueAsString(node);
+        } catch (JsonProcessingException e) {
+            return "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32603,\"message\":\"Internal error\"}}";
+        }
+    }
+}

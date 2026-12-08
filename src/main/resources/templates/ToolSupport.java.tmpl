@@ -1,0 +1,333 @@
+package {{javaPackage}}.tools;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import {{javaPackage}}.protocol.JsonRpc;
+import java.math.BigDecimal;
+import java.sql.Array;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.Time;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.OffsetTime;
+import java.time.format.DateTimeFormatter;
+import java.util.UUID;
+
+public final class ToolSupport {
+    public static final int DEFAULT_LIMIT = 25;
+    public static final int MAX_LIMIT = 100;
+    public static final int MAX_OFFSET = 100000;
+
+    private ToolSupport() {
+    }
+
+    public static int readLimit(JsonNode args) {
+        JsonNode node = args == null ? null : args.get("limit");
+        if (node == null || node.isNull()) {
+            return DEFAULT_LIMIT;
+        }
+        if (!node.isIntegralNumber()) {
+            throw new IllegalArgumentException("limit must be an integer");
+        }
+        int value = node.asInt();
+        if (value < 1) {
+            return 1;
+        }
+        if (value > MAX_LIMIT) {
+            return MAX_LIMIT;
+        }
+        return value;
+    }
+
+    public static int readOffset(JsonNode args) {
+        JsonNode node = args == null ? null : args.get("offset");
+        if (node == null || node.isNull()) {
+            return 0;
+        }
+        if (!node.isIntegralNumber()) {
+            throw new IllegalArgumentException("offset must be an integer");
+        }
+        int value = node.asInt();
+        if (value < 0) {
+            return 0;
+        }
+        if (value > MAX_OFFSET) {
+            return MAX_OFFSET;
+        }
+        return value;
+    }
+
+    public static String requireString(JsonNode args, String name) {
+        JsonNode node = args == null ? null : args.get(name);
+        if (node == null || node.isNull() || !node.isTextual()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        return node.asText();
+    }
+
+    public static int requireInteger(JsonNode args, String name) {
+        JsonNode node = args == null ? null : args.get(name);
+        if (node == null || node.isNull() || !node.isIntegralNumber()) {
+            throw new IllegalArgumentException(name + " must be an integer");
+        }
+        return node.asInt();
+    }
+
+    public static long requireLong(JsonNode args, String name) {
+        JsonNode node = args == null ? null : args.get(name);
+        if (node == null || node.isNull() || !node.isIntegralNumber()) {
+            throw new IllegalArgumentException(name + " must be an integer");
+        }
+        return node.asLong();
+    }
+
+    public static double requireNumber(JsonNode args, String name) {
+        JsonNode node = args == null ? null : args.get(name);
+        if (node == null || node.isNull() || !node.isNumber()) {
+            throw new IllegalArgumentException(name + " must be a number");
+        }
+        return node.asDouble();
+    }
+
+    public static boolean requireBoolean(JsonNode args, String name) {
+        JsonNode node = args == null ? null : args.get(name);
+        if (node == null || node.isNull() || !node.isBoolean()) {
+            throw new IllegalArgumentException(name + " must be a boolean");
+        }
+        return node.asBoolean();
+    }
+
+    public static BigDecimal requireBigDecimal(JsonNode args, String name) {
+        JsonNode node = args == null ? null : args.get(name);
+        if (node == null || node.isNull()) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        try {
+            if (node.isNumber()) {
+                return node.decimalValue();
+            }
+            if (node.isTextual()) {
+                return new BigDecimal(node.asText());
+            }
+        } catch (NumberFormatException ignored) {
+            // handled below
+        }
+        throw new IllegalArgumentException(name + " must be a number");
+    }
+
+    public static UUID requireUuid(JsonNode args, String name) {
+        String value = requireString(args, name);
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(name + " must be a UUID");
+        }
+    }
+
+    public static LocalDate requireLocalDate(JsonNode args, String name) {
+        String value = requireString(args, name);
+        try {
+            return LocalDate.parse(value);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(name + " must be a date");
+        }
+    }
+
+    public static LocalDateTime requireLocalDateTime(JsonNode args, String name) {
+        String value = requireString(args, name);
+        try {
+            return LocalDateTime.parse(value);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(name + " must be a date-time");
+        }
+    }
+
+    public static OffsetDateTime requireOffsetDateTime(JsonNode args, String name) {
+        String value = requireString(args, name);
+        try {
+            return OffsetDateTime.parse(value);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(name + " must be a date-time");
+        }
+    }
+
+    public static String formatValue(Object value) {
+        if (value == null) {
+            return "null";
+        }
+        return String.valueOf(value);
+    }
+
+    public static ObjectNode rowToJson(ObjectMapper mapper, ResultSet rs) throws SQLException {
+        ResultSetMetaData meta = rs.getMetaData();
+        ObjectNode row = mapper.createObjectNode();
+        for (int i = 1; i <= meta.getColumnCount(); i++) {
+            String column = meta.getColumnLabel(i);
+            Object value = rs.getObject(i);
+            setColumn(mapper, row, column, meta.getColumnType(i), meta.getColumnTypeName(i), value, rs, i);
+        }
+        return row;
+    }
+
+    private static void setColumn(ObjectMapper mapper, ObjectNode row, String column, int sqlType, String typeName, Object value, ResultSet rs, int index) throws SQLException {
+        if (value == null) {
+            row.putNull(column);
+            return;
+        }
+        String normalized = typeName == null ? "" : typeName.toLowerCase();
+        if (sqlType == Types.NUMERIC || sqlType == Types.DECIMAL || "numeric".equals(normalized) || "decimal".equals(normalized)) {
+            row.put(column, rs.getBigDecimal(index).toPlainString());
+            return;
+        }
+        if (sqlType == Types.TIMESTAMP_WITH_TIMEZONE || "timestamptz".equals(normalized)) {
+            OffsetDateTime odt = rs.getObject(index, OffsetDateTime.class);
+            row.put(column, odt != null ? DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(odt) : String.valueOf(value));
+            return;
+        }
+        if (sqlType == Types.TIMESTAMP || "timestamp".equals(normalized)) {
+            Timestamp ts = rs.getTimestamp(index);
+            row.put(column, ts != null ? ts.toLocalDateTime().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) : String.valueOf(value));
+            return;
+        }
+        if (sqlType == Types.DATE || "date".equals(normalized)) {
+            Date d = rs.getDate(index);
+            row.put(column, d != null ? d.toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE) : String.valueOf(value));
+            return;
+        }
+        if (sqlType == Types.TIME_WITH_TIMEZONE || "timetz".equals(normalized)) {
+            OffsetTime ot = rs.getObject(index, OffsetTime.class);
+            row.put(column, ot != null ? ot.format(DateTimeFormatter.ISO_OFFSET_TIME) : String.valueOf(value));
+            return;
+        }
+        if (sqlType == Types.TIME || "time".equals(normalized)) {
+            Time t = rs.getTime(index);
+            row.put(column, t != null ? t.toLocalTime().format(DateTimeFormatter.ISO_LOCAL_TIME) : String.valueOf(value));
+            return;
+        }
+        if ((sqlType == Types.OTHER || sqlType == Types.STRUCT) && ("json".equals(normalized) || "jsonb".equals(normalized))) {
+            String text = rs.getString(index);
+            if (text == null) {
+                row.putNull(column);
+                return;
+            }
+            try {
+                row.set(column, mapper.readTree(text));
+            } catch (JsonProcessingException e) {
+                row.put(column, text);
+            }
+            return;
+        }
+        if (sqlType == Types.ARRAY) {
+            Array array = rs.getArray(index);
+            if (array == null) {
+                row.putNull(column);
+                return;
+            }
+            Object arrObj = array.getArray();
+            ArrayNode arr = mapper.createArrayNode();
+            if (arrObj instanceof Object[] objects) {
+                for (Object item : objects) {
+                    appendArrayValue(mapper, arr, item);
+                }
+            } else if (arrObj instanceof int[] ints) {
+                for (int item : ints) {
+                    arr.add(item);
+                }
+            } else if (arrObj instanceof long[] longs) {
+                for (long item : longs) {
+                    arr.add(item);
+                }
+            } else if (arrObj instanceof double[] doubles) {
+                for (double item : doubles) {
+                    arr.add(item);
+                }
+            } else if (arrObj instanceof boolean[] bools) {
+                for (boolean item : bools) {
+                    arr.add(item);
+                }
+            } else {
+                arr.add(String.valueOf(arrObj));
+            }
+            row.set(column, arr);
+            return;
+        }
+        if (sqlType == Types.BINARY || sqlType == Types.VARBINARY || sqlType == Types.LONGVARBINARY || "bytea".equals(normalized)) {
+            // Omitted from tool output by default.
+            return;
+        }
+        if (value instanceof Boolean b) {
+            row.put(column, b);
+            return;
+        }
+        if (value instanceof Integer i) {
+            row.put(column, i);
+            return;
+        }
+        if (value instanceof Long l) {
+            row.put(column, l);
+            return;
+        }
+        if (value instanceof Double d) {
+            row.put(column, d);
+            return;
+        }
+        if (value instanceof Float f) {
+            row.put(column, f);
+            return;
+        }
+        if (value instanceof Short s) {
+            row.put(column, s.intValue());
+            return;
+        }
+        if (value instanceof BigDecimal bd) {
+            row.put(column, bd.toPlainString());
+            return;
+        }
+        if (value instanceof UUID uuid) {
+            row.put(column, uuid.toString());
+            return;
+        }
+        row.put(column, String.valueOf(value));
+    }
+
+    private static void appendArrayValue(ObjectMapper mapper, ArrayNode arr, Object item) {
+        if (item == null) {
+            arr.addNull();
+        } else if (item instanceof Boolean b) {
+            arr.add(b);
+        } else if (item instanceof Integer i) {
+            arr.add(i);
+        } else if (item instanceof Long l) {
+            arr.add(l);
+        } else if (item instanceof Double d) {
+            arr.add(d);
+        } else if (item instanceof Float f) {
+            arr.add(f);
+        } else if (item instanceof Short s) {
+            arr.add(s.intValue());
+        } else if (item instanceof BigDecimal bd) {
+            arr.add(bd.toPlainString());
+        } else {
+            arr.add(String.valueOf(item));
+        }
+    }
+
+    public static ObjectNode notFound(ObjectMapper mapper, String message) {
+        return JsonRpc.toolError(mapper, message);
+    }
+
+    public static void bind(Connection connection, PreparedStatement ps, int index, Object value) throws SQLException {
+        ps.setObject(index, value);
+    }
+}

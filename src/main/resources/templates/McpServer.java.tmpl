@@ -1,0 +1,64 @@
+package {{javaPackage}};
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import {{javaPackage}}.db.Database;
+import {{javaPackage}}.protocol.McpDispatcher;
+import {{javaPackage}}.tools.ToolRegistry;
+import {{javaPackage}}.transport.HttpTransport;
+import {{javaPackage}}.transport.StdioTransport;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class McpServer {
+    private McpServer() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        Map<String, String> options = parseArgs(args);
+        boolean http = options.containsKey("http");
+        String host = options.getOrDefault("host", envOrDefault("MCP_HTTP_HOST", "127.0.0.1"));
+        int port = Integer.parseInt(options.getOrDefault("port", envOrDefault("MCP_HTTP_PORT", "8080")));
+
+        ObjectMapper mapper = new ObjectMapper();
+        try (Database database = new Database()) {
+            ToolRegistry registry = ToolRegistry.createDefault(database, mapper);
+            McpDispatcher dispatcher = new McpDispatcher(mapper, registry);
+            if (http) {
+                HttpTransport transport = new HttpTransport(dispatcher, database, mapper, host, port);
+                transport.start();
+                Thread.currentThread().join();
+            } else {
+                new StdioTransport(dispatcher).run();
+            }
+        }
+    }
+
+    static Map<String, String> parseArgs(String[] args) {
+        Map<String, String> options = new HashMap<>();
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
+            if ("--stdio".equals(arg)) {
+                options.put("stdio", "true");
+            } else if ("--http".equals(arg)) {
+                options.put("http", "true");
+            } else if ("--port".equals(arg) && i + 1 < args.length) {
+                options.put("port", args[++i]);
+            } else if (arg.startsWith("--port=")) {
+                options.put("port", arg.substring("--port=".length()));
+            } else if ("--host".equals(arg) && i + 1 < args.length) {
+                options.put("host", args[++i]);
+            } else if (arg.startsWith("--host=")) {
+                options.put("host", arg.substring("--host=".length()));
+            }
+        }
+        return options;
+    }
+
+    private static String envOrDefault(String key, String defaultValue) {
+        String value = System.getenv(key);
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        return value;
+    }
+}

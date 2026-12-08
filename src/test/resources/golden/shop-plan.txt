@@ -1,0 +1,143 @@
+name: get_customer_by_id
+kind: GET_BY_PK
+params: id
+sql:
+SELECT "id", "name", "email", "country", "created_at"
+FROM "public"."customers"
+WHERE "id" = ?
+
+name: get_customer_by_email
+kind: GET_BY_UNIQUE
+params: email
+sql:
+SELECT "id", "name", "email", "country", "created_at"
+FROM "public"."customers"
+WHERE "email" = ?
+
+name: list_customers
+kind: LIST
+params: limit, offset
+sql:
+SELECT "id", "name", "email", "country", "created_at"
+FROM "public"."customers"
+ORDER BY "id"
+LIMIT ? OFFSET ?
+
+name: list_customers_by_country
+kind: LIST_BY_COLUMN
+params: country, limit, offset
+sql:
+SELECT "id", "name", "email", "country", "created_at"
+FROM "public"."customers"
+WHERE "country" = ?
+ORDER BY "id"
+LIMIT ? OFFSET ?
+
+name: get_order_item_by_order_id_and_product_id
+kind: GET_BY_PK
+params: order_id, product_id
+sql:
+SELECT "order_id", "product_id", "quantity", "unit_price"
+FROM "public"."order_items"
+WHERE "order_id" = ? AND "product_id" = ?
+
+name: list_order_items
+kind: LIST
+params: limit, offset
+sql:
+SELECT "order_id", "product_id", "quantity", "unit_price"
+FROM "public"."order_items"
+ORDER BY "order_id", "product_id"
+LIMIT ? OFFSET ?
+
+name: list_order_items_by_order_id
+kind: LIST_BY_FK
+params: order_id, limit, offset
+sql:
+SELECT "order_id", "product_id", "quantity", "unit_price"
+FROM "public"."order_items"
+WHERE "order_id" = ?
+ORDER BY "order_id", "product_id"
+LIMIT ? OFFSET ?
+
+name: list_order_items_by_product_id
+kind: LIST_BY_FK
+params: product_id, limit, offset
+sql:
+SELECT "order_id", "product_id", "quantity", "unit_price"
+FROM "public"."order_items"
+WHERE "product_id" = ?
+ORDER BY "order_id", "product_id"
+LIMIT ? OFFSET ?
+
+name: get_order_by_id
+kind: GET_BY_PK
+params: id
+sql:
+SELECT "id", "customer_id", "amount", "status", "placed_at"
+FROM "public"."orders"
+WHERE "id" = ?
+
+name: list_orders
+kind: LIST
+params: limit, offset
+sql:
+SELECT "id", "customer_id", "amount", "status", "placed_at"
+FROM "public"."orders"
+ORDER BY "id"
+LIMIT ? OFFSET ?
+
+name: list_orders_by_customer_id
+kind: LIST_BY_FK
+params: customer_id, limit, offset
+sql:
+SELECT "id", "customer_id", "amount", "status", "placed_at"
+FROM "public"."orders"
+WHERE "customer_id" = ?
+ORDER BY "id"
+LIMIT ? OFFSET ?
+
+name: list_orders_by_status
+kind: LIST_BY_COLUMN
+params: status, limit, offset
+sql:
+SELECT "id", "customer_id", "amount", "status", "placed_at"
+FROM "public"."orders"
+WHERE "status" = ?
+ORDER BY "id"
+LIMIT ? OFFSET ?
+
+name: get_product_by_id
+kind: GET_BY_PK
+params: id
+sql:
+SELECT "id", "sku", "name", "price", "active", "attributes"
+FROM "public"."products"
+WHERE "id" = ?
+
+name: get_product_by_sku
+kind: GET_BY_UNIQUE
+params: sku
+sql:
+SELECT "id", "sku", "name", "price", "active", "attributes"
+FROM "public"."products"
+WHERE "sku" = ?
+
+name: list_products
+kind: LIST
+params: limit, offset
+sql:
+SELECT "id", "sku", "name", "price", "active", "attributes"
+FROM "public"."products"
+ORDER BY "id"
+LIMIT ? OFFSET ?
+
+name: list_products_by_active
+kind: LIST_BY_COLUMN
+params: active, limit, offset
+sql:
+SELECT "id", "sku", "name", "price", "active", "attributes"
+FROM "public"."products"
+WHERE "active" = ?
+ORDER BY "id"
+LIMIT ? OFFSET ?

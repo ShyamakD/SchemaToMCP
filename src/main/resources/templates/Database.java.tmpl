@@ -1,0 +1,96 @@
+package {{javaPackage}}.db;
+
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Properties;
+
+public final class Database implements AutoCloseable {
+    private final HikariDataSource dataSource;
+
+    public Database() {
+        Map<String, String> env = loadEnv();
+        String url = required(env, "DB_URL");
+        String user = required(env, "DB_USER");
+        String password = required(env, "DB_PASSWORD");
+        int poolSize = parseInt(env.getOrDefault("DB_POOL_SIZE", "5"), 5);
+        int timeoutMs = parseInt(env.getOrDefault("DB_STATEMENT_TIMEOUT_MS", "5000"), 5000);
+
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(url);
+        config.setUsername(user);
+        config.setPassword(password);
+        config.setMaximumPoolSize(Math.max(1, poolSize));
+        config.setReadOnly(true);
+        config.setAutoCommit(true);
+        config.setConnectionInitSql("SET statement_timeout = " + Math.max(0, timeoutMs));
+        config.setPoolName("mcp-db");
+        this.dataSource = new HikariDataSource(config);
+    }
+
+    public Connection connection() throws SQLException {
+        return dataSource.getConnection();
+    }
+
+    public void healthCheck() throws SQLException {
+        try (Connection connection = connection(); Statement statement = connection.createStatement()) {
+            statement.execute("SELECT 1");
+        }
+    }
+
+    @Override
+    public void close() {
+        dataSource.close();
+    }
+
+    public static Map<String, String> loadEnv() {
+        Map<String, String> values = new HashMap<>(System.getenv());
+        Path envFile = Path.of(".env");
+        if (Files.isRegularFile(envFile)) {
+            try {
+                for (String line : Files.readAllLines(envFile)) {
+                    String trimmed = line.trim();
+                    if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                        continue;
+                    }
+                    int eq = trimmed.indexOf('=');
+                    if (eq <= 0) {
+                        continue;
+                    }
+                    String key = trimmed.substring(0, eq).trim();
+                    String value = trimmed.substring(eq + 1).trim();
+                    if ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("'") && value.endsWith("'"))) {
+                        value = value.substring(1, value.length() - 1);
+                    }
+                    values.putIfAbsent(key, value);
+                }
+            } catch (IOException ignored) {
+                // Env vars still work without .env file.
+            }
+        }
+        return values;
+    }
+
+    static String required(Map<String, String> env, String key) {
+        String value = env.get(key);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("Missing required environment variable: " + key);
+        }
+        return value;
+    }
+
+    private static int parseInt(String value, int fallback) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+}

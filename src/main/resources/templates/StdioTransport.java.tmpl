@@ -1,0 +1,57 @@
+package {{javaPackage}}.transport;
+
+import {{javaPackage}}.protocol.McpDispatcher;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public final class StdioTransport {
+    private final McpDispatcher dispatcher;
+    private final Object writeLock = new Object();
+
+    public StdioTransport(McpDispatcher dispatcher) {
+        this.dispatcher = dispatcher;
+    }
+
+    public void run() throws Exception {
+        ExecutorService executor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().factory());
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+             BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                final String payload = line;
+                executor.submit(() -> {
+                    String response = dispatcher.handle(payload);
+                    if (response != null) {
+                        writeLine(writer, response);
+                    }
+                });
+            }
+        } finally {
+            executor.shutdown();
+            executor.awaitTermination(30, TimeUnit.SECONDS);
+        }
+    }
+
+    private void writeLine(BufferedWriter writer, String response) {
+        synchronized (writeLock) {
+            try {
+                writer.write(response);
+                writer.newLine();
+                writer.flush();
+            } catch (IOException e) {
+                // Nothing else must go to stdout; stderr is allowed for logs.
+                System.err.println("Failed to write stdio response: " + e.getMessage());
+            }
+        }
+    }
+}

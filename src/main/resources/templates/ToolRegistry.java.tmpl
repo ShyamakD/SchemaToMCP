@@ -1,0 +1,67 @@
+package {{javaPackage}}.tools;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import {{javaPackage}}.db.Database;
+import {{javaPackage}}.protocol.JsonRpc;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class ToolRegistry {
+    private final ObjectMapper mapper;
+    private final Map<String, Tool> tools;
+
+    public ToolRegistry(ObjectMapper mapper, List<Tool> toolList) {
+        this.mapper = mapper;
+        this.tools = new LinkedHashMap<>();
+        for (Tool tool : toolList) {
+            tools.put(tool.name(), tool);
+        }
+    }
+
+    public static ToolRegistry createDefault(Database database, ObjectMapper mapper) {
+        List<Tool> tools = new ArrayList<>();
+{{#toolClasses}}
+        tools.addAll({{className}}.tools(database, mapper));
+{{/toolClasses}}
+        return new ToolRegistry(mapper, tools);
+    }
+
+    public ObjectNode listTools() {
+        ObjectNode out = mapper.createObjectNode();
+        ArrayNode arr = out.putArray("tools");
+        for (Tool tool : tools.values()) {
+            arr.add(tool.definition());
+        }
+        return out;
+    }
+
+    public ObjectNode callTool(ObjectNode params) {
+        String name = params.path("name").asText(null);
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Missing tool name");
+        }
+        Tool tool = tools.get(name);
+        if (tool == null) {
+            throw new IllegalArgumentException("Unknown tool: " + name);
+        }
+        JsonNode args = params.has("arguments") && params.get("arguments").isObject()
+                ? params.get("arguments")
+                : mapper.createObjectNode();
+        try {
+            return tool.call(args);
+        } catch (IllegalArgumentException e) {
+            String message = e.getMessage();
+            if (message == null || message.isBlank()) {
+                message = "Invalid arguments";
+            }
+            throw new IllegalArgumentException(message);
+        } catch (Exception e) {
+            return JsonRpc.toolError(mapper, "Tool execution failed");
+        }
+    }
+}

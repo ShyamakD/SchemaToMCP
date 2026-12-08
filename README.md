@@ -1,0 +1,76 @@
+# SchemaToMCP
+
+SchemaToMCP is a Java desktop tool that connects to a PostgreSQL database, introspects its schema,
+plans MCP tools per selected table/relationship, and generates a standalone Java project: a working
+MCP server exposing those tools. Output is validated (every SQL query checked with `EXPLAIN`,
+generated sources compiled in-process) and can be tested from the GUI.
+
+The tool itself is **not** an MCP server — it *builds* MCP servers. The primary interface is a
+JavaFX GUI with five screens (Connect, Schema Map, Tool Map, Generate, Test); a thin CLI exists for
+scripting and tests. Both share one UI-free engine.
+
+Full requirements and design: see [SPEC.md](SPEC.md).
+
+## Prerequisites
+
+- **JDK 21**
+- **Maven 3.9+**
+- **Docker** (for the sample database and Testcontainers-based tests)
+
+## Sample database (PostgreSQL 16)
+
+Start Postgres 16 loaded with the sample schema and seed data from `sample-db/shop.sql`:
+
+```bash
+docker run -d --name schematomcp-pg \
+  -e POSTGRES_PASSWORD=shop \
+  -e POSTGRES_DB=shop \
+  -p 5432:5432 \
+  -v "$PWD/sample-db/shop.sql:/docker-entrypoint-initdb.d/shop.sql:ro" \
+  postgres:16
+```
+
+Connection details for the GUI/CLI: host `localhost`, port `5432`, database `shop`, user `postgres`,
+password `shop`.
+
+## Build and run
+
+```bash
+# Build and run all tests
+mvn -q verify
+
+# Launch the JavaFX GUI
+mvn javafx:run
+
+# CLI usage
+java -jar target/schema-to-mcp.jar --cli --help
+```
+
+## CLI flags
+
+| Flag | Description |
+|---|---|
+| `--cli` | Run headless (no args launches the GUI) |
+| `--url <jdbc-url>` | JDBC URL of the database |
+| `--user <name>` | Database user |
+| `--password-env <VAR>` | Name of the environment variable holding the password (never a password flag) |
+| `--schema <name>` | Schema to introspect (default `public`) |
+| `--tables <t1,t2>` | Comma-separated tables to expose (default: all) |
+| `--hide <table.col,...>` | Columns to hide (never selected or returned) |
+| `--filter <table.col,...>` | Extra columns to allow as filters |
+| `--plan <file>` | Plan file to load (`schematomcp.plan.json`) |
+| `--out <dir>` | Output directory for the generated project (required) |
+| `--package <java.pkg>` | Java package for generated code (default `com.example.<db>mcp`) |
+| `--server-name <name>` | Generated server name (default `<db>-mcp`) |
+| `--overwrite` | Back up and replace an existing output directory |
+| `--ai` | Enable the optional AI description-improvement step |
+| `--dry-run` | INTROSPECT, PLAN, VALIDATE, print tools; write nothing |
+
+Progress is printed to stderr. Exit codes: `0` ok, `1` user error, `2` DB connection error,
+`3` validation failure, `4` compile failure, `5` I/O failure, `130` cancelled.
+
+## Documentation
+
+- [SPEC.md](SPEC.md) — full build specification
+- [docs/DECISIONS.md](docs/DECISIONS.md) — deviation log
+- [docs/DEMO.md](docs/DEMO.md) — demo script and manual checklists
