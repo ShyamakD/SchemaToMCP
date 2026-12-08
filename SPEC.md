@@ -328,7 +328,7 @@ LIMIT ? OFFSET ?
 
 ## 10. Generated MCP server
 
-### 10.1 Layout (`<pkgPath>` e.g. `com/example/shopmcp`)
+### 10.1 Layout (`<pkgPath>` e.g. `shopmcp`)
 ```
 <output-dir>/
 ├── pom.xml, README.md, .env.example, .gitignore
@@ -415,7 +415,7 @@ Vertical list of stages ENHANCE, VALIDATE, RENDER, COMPILE, PUBLISH: status icon
 ```
 --cli --url <jdbc-url> --user <name> --password-env <VAR> (never a password flag)
 --schema <name> (default public) --tables <t1,t2> --hide <table.col,...> --filter <table.col,...>
---plan <file> --out <dir> (required) --package <java.pkg> (default com.example.<db>mcp)
+--plan <file> --out <dir> (required) --package <java.pkg> (default <db>mcp)
 --server-name <name> (default <db>-mcp) --overwrite --ai --dry-run (INTROSPECT, PLAN, VALIDATE, print tools; write nothing)
 ```
 Progress printed to stderr. Exit codes: 0 ok, 1 user error, 2 DB connection error, 3 validation failure, 4 compile failure, 5 I/O failure, 130 cancelled (Ctrl+C shutdown hook sets token).

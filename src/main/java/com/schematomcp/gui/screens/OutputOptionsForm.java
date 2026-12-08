@@ -45,7 +45,7 @@ public final class OutputOptionsForm extends VBox {
 
         outputDirField.setPromptText("Output folder");
         serverNameField.setPromptText("server-name");
-        javaPackageField.setPromptText("com.example.server");
+        javaPackageField.setPromptText("shopmcp");
         groupIdField.setPromptText("com.example");
 
         Button browse = new Button("Browse...");

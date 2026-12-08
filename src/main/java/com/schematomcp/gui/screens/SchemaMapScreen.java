@@ -128,7 +128,7 @@ public final class SchemaMapScreen implements WizardScreen {
         currentSelection = selection;
         String serverBase = deriveServerNameBase(state, model);
         PlannerOptions options = new PlannerOptions(serverBase + "-mcp",
-                "com.example." + sanitizePackageSegment(serverBase) + "mcp");
+                sanitizePackageSegment(serverBase) + "mcp");
         return new Task<Void>() {
             @Override
             protected Void call() {

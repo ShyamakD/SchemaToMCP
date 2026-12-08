@@ -60,7 +60,7 @@ java -jar target/schema-to-mcp.jar --cli --help
 | `--filter <table.col,...>` | Extra columns to allow as filters |
 | `--plan <file>` | Plan file to load (`.schematomcp/plan.json`) |
 | `--out <dir>` | Output directory for the generated project (required) |
-| `--package <java.pkg>` | Java package for generated code (default `com.example.<db>mcp`) |
+| `--package <java.pkg>` | Java package for generated code (default `<db>mcp`, e.g. `shopmcp`) |
 | `--server-name <name>` | Generated server name (default `<db>-mcp`) |
 | `--overwrite` | Back up and replace an existing output directory |
 | `--ai` | Enable the optional AI description-improvement step (needs `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`) |

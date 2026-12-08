@@ -57,7 +57,7 @@ public final class CliMain {
               --filter <table.col,...>  Extra columns to expose as filters
               --plan <file>             Load/save plan file
               --out <dir>               Output directory (required for generation)
-              --package <java.pkg>      Java package (default: com.example.<db>mcp)
+              --package <java.pkg>      Java package (default: <db>mcp)
               --server-name <name>      Server name (default: <db>-mcp)
               --overwrite               Overwrite existing output (backs it up first)
               --ai                      Improve tool descriptions with AI (needs AI_BASE_URL, AI_API_KEY, AI_MODEL)
@@ -174,8 +174,10 @@ public final class CliMain {
             serverName = database + "-mcp";
         }
         if (javaPackage == null) {
-            javaPackage = "com.example."
-                    + database.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT) + "mcp";
+            javaPackage = database.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT) + "mcp";
+            if (Character.isDigit(javaPackage.charAt(0))) {
+                javaPackage = "db" + javaPackage;
+            }
         }
         if (groupId == null) {
             groupId = "com.example";

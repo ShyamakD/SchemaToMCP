@@ -380,7 +380,7 @@ public final class GenerationPipeline {
         if (options == null) {
             OutputOptions output = request.output();
             options = output == null
-                    ? new PlannerOptions("mcp-server", "com.example.mcp")
+                    ? new PlannerOptions("mcp-server", "mcpserver")
                     : new PlannerOptions(output.serverName(), output.javaPackage());
         }
         return ToolPlanner.plan(model, selection, options);

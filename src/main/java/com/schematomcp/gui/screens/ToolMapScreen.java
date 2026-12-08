@@ -244,7 +244,7 @@ public final class ToolMapScreen implements WizardScreen {
 
     private static String defaultJavaPackage(ToolPlan plan) {
         return plan == null || plan.javaPackage() == null || plan.javaPackage().isBlank()
-                ? "com.example.mcp" : plan.javaPackage();
+                ? "mcpserver" : plan.javaPackage();
     }
 
     private final class ToolViewListener implements ToolTableView.Listener {
