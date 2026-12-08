@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SchemaToMCP Diagram</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #fafafa; color: #222; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    #toolbar-hint { position: fixed; top: 8px; right: 10px; font-size: 11px; color: #777; z-index: 2; }
+    #viewport { width: 100%; height: 100%; overflow: auto; box-sizing: border-box; padding: 16px; }
+    #diagram { transform-origin: top left; display: inline-block; min-width: 100%; }
+    #diagram svg { max-width: none; height: auto; }
+    #message { padding: 24px; color: #666; font-size: 14px; white-space: pre-wrap; }
+    #message.error { color: #a33; }
+    .entity { cursor: pointer; }
+  </style>
+  <script src="mermaid.min.js"></script>
+</head>
+<body>
+  <div id="viewport">
+    <div id="diagram"><div id="message">No diagram to display.</div></div>
+  </div>
+  <script>
+    (function () {
+      var scale = 1.0;
+      var renderSeq = 0;
+      var ready = false;
+
+      function showMessage(text, isError) {
+        var diagram = document.getElementById('diagram');
+        var div = document.createElement('div');
+        div.id = 'message';
+        if (isError) div.className = 'error';
+        div.textContent = text;
+        diagram.innerHTML = '';
+        diagram.appendChild(div);
+      }
+
+      if (typeof mermaid === 'undefined') {
+        showMessage('Mermaid is not available. Place mermaid.min.js in src/main/resources/web/ to enable offline diagrams.', true);
+      } else {
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
+        ready = true;
+      }
+
+      function applyScale() {
+        var diagram = document.getElementById('diagram');
+        diagram.style.transform = 'scale(' + scale + ')';
+      }
+
+      window.zoomIn = function () {
+        scale = Math.min(3.0, scale + 0.1);
+        applyScale();
+      };
+
+      window.zoomOut = function () {
+        scale = Math.max(0.2, scale - 0.1);
+        applyScale();
+      };
+
+      window.fit = function () {
+        scale = 1.0;
+        applyScale();
+        var viewport = document.getElementById('viewport');
+        viewport.scrollTop = 0;
+        viewport.scrollLeft = 0;
+      };
+
+      function wireEntityClicks() {
+        if (!window.javaBridge || typeof window.javaBridge.entityClicked !== 'function') {
+          return;
+        }
+        var nodes = document.querySelectorAll('.entity');
+        nodes.forEach(function (node) {
+          node.addEventListener('click', function () {
+            var name = node.getAttribute('data-id') || node.id || '';
+            // Mermaid prefixes ids like "entity-customers-..." depending on version; prefer text content.
+            var textEl = node.querySelector('.er.entityLabel, .nodeLabel, text');
+            var label = textEl ? (textEl.textContent || '').trim() : '';
+            var chosen = label || name;
+            if (chosen) {
+              try { window.javaBridge.entityClicked(chosen); } catch (e) { /* ignore */ }
+            }
+          });
+        });
+      }
+
+      window.render = async function (text) {
+        if (!ready) {
+          showMessage('Mermaid is not available. Place mermaid.min.js in src/main/resources/web/ to enable offline diagrams.', true);
+          return;
+        }
+        var source = (text === null || text === undefined) ? '' : String(text);
+        if (!source.trim()) {
+          showMessage('No diagram to display.', false);
+          return;
+        }
+        var id = 'mmd-' + (++renderSeq);
+        try {
+          var result = await mermaid.render(id, source);
+          var diagram = document.getElementById('diagram');
+          diagram.innerHTML = result.svg;
+          applyScale();
+          wireEntityClicks();
+          if (result.bindFunctions) {
+            result.bindFunctions(diagram);
+          }
+        } catch (err) {
+          var stale = document.getElementById(id);
+          if (stale && stale.parentNode) {
+            stale.parentNode.removeChild(stale);
+          }
+          showMessage('Diagram render error: ' + (err && err.message ? err.message : String(err)), true);
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

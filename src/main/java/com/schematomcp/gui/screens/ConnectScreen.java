@@ -1,0 +1,218 @@
+package com.schematomcp.gui.screens;
+
+import com.schematomcp.core.CancellationToken;
+import com.schematomcp.core.LogLevel;
+import com.schematomcp.db.ConnectionConfig;
+import com.schematomcp.db.ConnectionProbe;
+import com.schematomcp.db.SchemaIntrospector;
+import com.schematomcp.db.SimpleConnectionPool;
+import com.schematomcp.gui.FxProgressAdapter;
+import com.schematomcp.gui.WizardScreen;
+import com.schematomcp.gui.WizardState;
+import com.schematomcp.model.SchemaModel;
+import com.schematomcp.plan.Selection;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ObservableBooleanValue;
+import javafx.concurrent.Task;
+import javafx.concurrent.WorkerStateEvent;
+import javafx.scene.Node;
+
+/**
+ * Connect screen: collects PostgreSQL connection settings, probes the server and introspects the
+ * chosen schema.
+ *
+ * <p>A background {@link ConnectionProbe} on the shared executor validates the fields. Only a
+ * successful probe for the values that are currently visible enables the Next button. Next runs
+ * {@link SchemaIntrospector} on the shared executor and, on success, publishes the configuration,
+ * model and default selection into the shared {@link WizardState}.</p>
+ */
+public final class ConnectScreen implements WizardScreen {
+
+    private final ConnectionForm form = new ConnectionForm();
+    private final BooleanProperty validProperty = new SimpleBooleanProperty(false);
+
+    private WizardState state;
+
+    /**
+     * Creates the connect screen and loads any remembered connection details.
+     */
+    public ConnectScreen() {
+        form.setOnInvalidate(this::invalidate);
+        form.setOnTest(this::runProbe);
+    }
+
+    @Override
+    public String title() {
+        return "Connect";
+    }
+
+    @Override
+    public Node content() {
+        return form.content();
+    }
+
+    @Override
+    public ObservableBooleanValue valid() {
+        return validProperty;
+    }
+
+    @Override
+    public void onEnter(WizardState state) {
+        this.state = state;
+        if (state != null) {
+            form.setSchemaItems(state.schemas());
+        }
+    }
+
+    @Override
+    public Task<Void> onNext(WizardState state) {
+        ConnectionConfig config;
+        String schema;
+        try {
+            config = form.buildConfig();
+            schema = form.currentSchema();
+        } catch (RuntimeException e) {
+            return failedTask(e);
+        }
+        form.savePreferences();
+
+        CancellationToken token = new CancellationToken();
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                int threads = Math.min(8, Runtime.getRuntime().availableProcessors() * 2);
+                SimpleConnectionPool pool = new SimpleConnectionPool(config::open, threads);
+                try {
+                    FxProgressAdapter adapter = new FxProgressAdapter(this::updateMessage,
+                            progress -> updateProgress(progress, 1.0),
+                            (level, message) -> {
+                                if (level != LogLevel.DEBUG) {
+                                    updateMessage(message);
+                                }
+                            });
+                    SchemaModel model = new SchemaIntrospector(pool, threads)
+                            .introspect(schema, adapter, token);
+                    runOnFxThread(() -> {
+                        state.config().set(config);
+                        state.schema().set(schema);
+                        state.model().set(model);
+                        state.selection().set(Selection.defaults(model));
+                        state.plan().set(null);
+                    });
+                } finally {
+                    pool.shutdown();
+                }
+                return null;
+            }
+        };
+        task.setOnCancelled(event -> token.cancel());
+        task.addEventHandler(WorkerStateEvent.WORKER_STATE_CANCELLED, event -> token.cancel());
+        return task;
+    }
+
+    private void runProbe() {
+        if (state == null) {
+            form.showError("Connection failed: screen is not ready yet");
+            return;
+        }
+        ConnectionConfig config;
+        try {
+            config = form.buildConfig();
+        } catch (RuntimeException e) {
+            invalidate();
+            form.showError("Connection failed: " + messageOf(e));
+            return;
+        }
+        ConnectionForm.Snapshot key = form.snapshot();
+        long revision = form.passwordRevision();
+        form.setProbing(true);
+        invalidate();
+
+        Task<ConnectionProbe.Result> task = new Task<>() {
+            @Override
+            protected ConnectionProbe.Result call() throws Exception {
+                return ConnectionProbe.probe(config);
+            }
+        };
+        task.setOnSucceeded(event -> {
+            form.setProbing(false);
+            if (key.equals(form.snapshot()) && revision == form.passwordRevision()) {
+                applyProbeSuccess(task.getValue());
+            }
+        });
+        task.setOnFailed(event -> {
+            form.setProbing(false);
+            if (key.equals(form.snapshot()) && revision == form.passwordRevision()) {
+                Throwable error = task.getException();
+                form.showError("Connection failed: " + (error == null ? "unknown error"
+                        : messageOf(error)));
+            }
+        });
+        task.setOnCancelled(event -> form.setProbing(false));
+        state.executor().submit(task);
+    }
+
+    private void applyProbeSuccess(ConnectionProbe.Result result) {
+        form.setSchemas(result.schemas());
+        form.clearResult();
+        form.showSuccess("Connection successful\nServer: "
+                + Objects.toString(result.serverVersion(), "unknown") + "\nCurrent user: "
+                + Objects.toString(result.currentUser(), "unknown"));
+        if (result.hasWritePrivileges()) {
+            form.showWarning("This role can write to: " + String.join(", ",
+                    result.writableTables())
+                    + ". A read-only database role is recommended for the generated server.");
+        }
+        validProperty.set(true);
+        form.savePreferences();
+    }
+
+    private void invalidate() {
+        validProperty.set(false);
+        form.clearResult();
+    }
+
+    private static Task<Void> failedTask(RuntimeException error) {
+        return new Task<>() {
+            @Override
+            protected Void call() {
+                throw error;
+            }
+        };
+    }
+
+    private static void runOnFxThread(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        Platform.runLater(() -> {
+            try {
+                action.run();
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("Interrupted while updating the user interface");
+        }
+    }
+
+    private static String messageOf(Throwable error) {
+        Throwable current = error;
+        while (current.getCause() != null && current.getMessage() == null) {
+            current = current.getCause();
+        }
+        return current.getMessage() == null ? current.getClass().getSimpleName()
+                : current.getMessage();
+    }
+}

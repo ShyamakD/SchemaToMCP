@@ -1,0 +1,114 @@
+package com.schematomcp.gui;
+
+import com.schematomcp.core.OutputOptions;
+import com.schematomcp.db.ConnectionConfig;
+import com.schematomcp.model.SchemaModel;
+import com.schematomcp.model.ToolPlan;
+import com.schematomcp.plan.Selection;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+
+/**
+ * Shared mutable state for the wizard screens.
+ *
+ * <p>JavaFX properties are intended to be read and written on the FX application thread.
+ * Background tasks running on {@link #executor()} must marshal state updates back to the FX
+ * thread (for example with {@code Platform.runLater}).
+ */
+public final class WizardState {
+
+    private final ExecutorService executor;
+    private final ObjectProperty<ConnectionConfig> config = new SimpleObjectProperty<>();
+    private final ObservableList<String> schemas = FXCollections.observableArrayList();
+    private final ObjectProperty<String> schema = new SimpleObjectProperty<>();
+    private final ObjectProperty<SchemaModel> model = new SimpleObjectProperty<>();
+    private final ObjectProperty<Selection> selection = new SimpleObjectProperty<>();
+    private final ObjectProperty<ToolPlan> plan = new SimpleObjectProperty<>();
+    private final ObjectProperty<OutputOptions> output = new SimpleObjectProperty<>();
+
+    /**
+     * Creates a new wizard state backed by the given executor.
+     *
+     * @param executor executor for background work triggered by screens
+     * @throws NullPointerException if {@code executor} is {@code null}
+     */
+    public WizardState(ExecutorService executor) {
+        this.executor = Objects.requireNonNull(executor, "executor");
+    }
+
+    /**
+     * Returns the shared executor for background work.
+     *
+     * @return the executor
+     */
+    public ExecutorService executor() {
+        return executor;
+    }
+
+    /**
+     * Returns the selected connection configuration.
+     *
+     * @return connection configuration property
+     */
+    public ObjectProperty<ConnectionConfig> config() {
+        return config;
+    }
+
+    /**
+     * Returns the schemas discovered for the current connection.
+     *
+     * @return observable schema list
+     */
+    public ObservableList<String> schemas() {
+        return schemas;
+    }
+
+    /**
+     * Returns the selected schema name.
+     *
+     * @return schema property
+     */
+    public ObjectProperty<String> schema() {
+        return schema;
+    }
+
+    /**
+     * Returns the introspected schema model.
+     *
+     * @return schema model property
+     */
+    public ObjectProperty<SchemaModel> model() {
+        return model;
+    }
+
+    /**
+     * Returns the current table/column selection.
+     *
+     * @return selection property
+     */
+    public ObjectProperty<Selection> selection() {
+        return selection;
+    }
+
+    /**
+     * Returns the planned tool definitions.
+     *
+     * @return tool plan property
+     */
+    public ObjectProperty<ToolPlan> plan() {
+        return plan;
+    }
+
+    /**
+     * Returns the output options for generation.
+     *
+     * @return output options property
+     */
+    public ObjectProperty<OutputOptions> output() {
+        return output;
+    }
+}

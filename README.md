@@ -74,3 +74,7 @@ Progress is printed to stderr. Exit codes: `0` ok, `1` user error, `2` DB connec
 - [SPEC.md](SPEC.md) — full build specification
 - [docs/DECISIONS.md](docs/DECISIONS.md) — deviation log
 - [docs/DEMO.md](docs/DEMO.md) — demo script and manual checklists
+
+## Third-party code
+
+- Mermaid 11.17.2 (MIT licence, see `src/main/resources/web/mermaid.LICENSE`) is bundled in `src/main/resources/web/` so diagrams render offline. Source and SHA-256 are in `mermaid.VERSION`.

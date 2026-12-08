@@ -1,0 +1,101 @@
+.root {
+    -fx-font-family: "SF Pro Text", "Helvetica Neue", "Segoe UI", sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: #f6f7f9;
+    -fx-text-fill: #1f2933;
+}
+
+.top-box {
+    -fx-background-color: #ffffff;
+}
+
+.step-bar {
+    -fx-background-color: #ffffff;
+}
+
+.step-label {
+    -fx-padding: 6 10 6 10;
+    -fx-background-radius: 14;
+    -fx-text-fill: #667085;
+}
+
+.step-current {
+    -fx-background-color: #dbeafe;
+    -fx-text-fill: #1d4ed8;
+    -fx-font-weight: bold;
+}
+
+.step-complete {
+    -fx-background-color: #dcfce7;
+    -fx-text-fill: #166534;
+}
+
+.step-pending {
+    -fx-background-color: #f2f4f7;
+    -fx-text-fill: #667085;
+}
+
+.step-arrow {
+    -fx-text-fill: #98a2b3;
+}
+
+.screen-heading {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #111827;
+}
+
+.section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #344054;
+}
+
+.status-label {
+    -fx-text-fill: #475467;
+}
+
+.bottom-box {
+    -fx-background-color: #fbfcfd;
+    -fx-border-color: #e5e7eb transparent transparent transparent;
+}
+
+.error-box {
+    -fx-background-color: #fef2f2;
+    -fx-background-radius: 6;
+    -fx-border-color: #fecaca;
+    -fx-border-radius: 6;
+}
+
+.error-label {
+    -fx-text-fill: #b42318;
+    -fx-font-weight: bold;
+}
+
+.error-details > .title {
+    -fx-background-color: #fee4e2;
+}
+
+.placeholder-title {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #344054;
+}
+
+.placeholder-body {
+    -fx-text-fill: #667085;
+}
+
+.button {
+    -fx-background-radius: 6;
+}
+
+.text-field, .combo-box, .text-area {
+    -fx-background-radius: 6;
+}
+
+.tree-view {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #d0d5dd;
+    -fx-border-radius: 4;
+}

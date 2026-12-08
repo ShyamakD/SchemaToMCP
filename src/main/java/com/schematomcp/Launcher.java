@@ -2,7 +2,6 @@ package com.schematomcp;
 
 import com.schematomcp.app.CliMain;
 import com.schematomcp.app.GuiMain;
-import javafx.application.Application;
 
 import java.util.Arrays;
 
@@ -28,7 +27,7 @@ public final class Launcher {
         if (Arrays.asList(args).contains("--cli")) {
             System.exit(CliMain.run(args));
         } else {
-            Application.launch(GuiMain.class, args);
+            GuiMain.main(args);
         }
     }
 }
