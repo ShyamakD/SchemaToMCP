@@ -24,9 +24,6 @@ import javafx.scene.layout.VBox;
  */
 final class ExchangeView extends VBox {
 
-    private static final String HEADER_STYLE = "-fx-font-weight: bold; -fx-text-fill: #344054;";
-    private static final String ERROR_STYLE = "-fx-font-weight: bold; -fx-text-fill: #b42318;";
-
     private final TextArea requestArea = area();
     private final TextArea responseArea = area();
     private final Label responseHeader = new Label("Response");
@@ -35,17 +32,17 @@ final class ExchangeView extends VBox {
     private final VBox tableBox;
 
     ExchangeView() {
-        super(10);
+        super(12);
         Label requestHeader = new Label("Request");
         requestHeader.getStyleClass().add("section-title");
 
-        VBox requestBox = new VBox(4, requestHeader, requestArea);
-        VBox responseBox = new VBox(4, buildResponseHeader(), responseArea);
+        VBox requestBox = new VBox(8, requestHeader, requestArea);
+        VBox responseBox = new VBox(8, buildResponseHeader(), responseArea);
         VBox.setVgrow(requestArea, Priority.ALWAYS);
         VBox.setVgrow(responseArea, Priority.ALWAYS);
         HBox.setHgrow(requestBox, Priority.ALWAYS);
         HBox.setHgrow(responseBox, Priority.ALWAYS);
-        HBox columns = new HBox(10, requestBox, responseBox);
+        HBox columns = new HBox(12, requestBox, responseBox);
         columns.setFillHeight(true);
         columns.setMinHeight(150);
 
@@ -53,7 +50,7 @@ final class ExchangeView extends VBox {
         rowsTitle.getStyleClass().add("section-title");
         table.setPlaceholder(new Label("No rows"));
         table.setPrefHeight(180);
-        tableBox = new VBox(6, rowsTitle, table);
+        tableBox = new VBox(8, rowsTitle, table);
         tableBox.setVisible(false);
         tableBox.setManaged(false);
 
@@ -65,7 +62,7 @@ final class ExchangeView extends VBox {
         requestArea.clear();
         responseArea.clear();
         responseHeader.setText("Response");
-        responseHeader.setStyle(HEADER_STYLE);
+        setResponseHeaderStyle(false);
         timeLabel.setText("");
         table.getColumns().clear();
         table.getItems().clear();
@@ -84,14 +81,19 @@ final class ExchangeView extends VBox {
                 ? "" : McpTestClient.pretty(exchange.responseJson()));
         boolean error = McpTestClient.isError(exchange.response());
         responseHeader.setText(error ? "Response (error)" : "Response");
-        responseHeader.setStyle(error ? ERROR_STYLE : HEADER_STYLE);
+        setResponseHeaderStyle(error);
         timeLabel.setText(exchange.millis() + " ms  |  HTTP " + exchange.httpStatus());
         populateTable(exchange.response());
     }
 
+    private void setResponseHeaderStyle(boolean error) {
+        responseHeader.getStyleClass().removeAll("section-title", "error-label");
+        responseHeader.getStyleClass().add(error ? "error-label" : "section-title");
+    }
+
     private HBox buildResponseHeader() {
-        responseHeader.setStyle(HEADER_STYLE);
-        timeLabel.setStyle("-fx-text-fill: #667085;");
+        setResponseHeaderStyle(false);
+        timeLabel.getStyleClass().add("hint");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox header = new HBox(8, responseHeader, spacer, timeLabel);

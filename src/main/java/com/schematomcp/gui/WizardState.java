@@ -34,6 +34,8 @@ public final class WizardState {
     private final ObjectProperty<GenerationResult> result = new SimpleObjectProperty<>();
     private final ObjectProperty<PlanFile> restore = new SimpleObjectProperty<>();
     private final ObjectProperty<String> notice = new SimpleObjectProperty<>();
+    private final ObjectProperty<javafx.concurrent.Task<Void>> requestedTask = new SimpleObjectProperty<>();
+    private int jumpAfterTask = -1;
 
     /**
      * Creates a new wizard state backed by the given executor.
@@ -124,6 +126,33 @@ public final class WizardState {
      */
     public ObjectProperty<GenerationResult> result() {
         return result;
+    }
+
+    /**
+     * Returns a background task a screen asks the window to run with its progress display.
+     *
+     * @return requested task property, {@code null} when nothing is requested
+     */
+    public ObjectProperty<javafx.concurrent.Task<Void>> requestedTask() {
+        return requestedTask;
+    }
+
+    /**
+     * Returns the step to show after the requested task succeeds, or -1 for the next step.
+     *
+     * @return step index or -1
+     */
+    public int jumpAfterTask() {
+        return jumpAfterTask;
+    }
+
+    /**
+     * Sets the step to show after the requested task succeeds.
+     *
+     * @param index step index, or -1 for the next step
+     */
+    public void setJumpAfterTask(int index) {
+        this.jumpAfterTask = index;
     }
 
     /**

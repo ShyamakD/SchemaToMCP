@@ -5,6 +5,7 @@ import com.schematomcp.core.PipelineException;
 import com.schematomcp.core.Stage;
 import com.schematomcp.model.ToolDef;
 import java.time.Duration;
+import javafx.geometry.Insets;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TitledPane;
@@ -17,8 +18,8 @@ import javafx.scene.layout.VBox;
  */
 public final class GenerationReportView extends VBox {
 
-    private final VBox summaryCard = new VBox(4);
-    private final VBox failureCard = new VBox(6);
+    private final VBox summaryCard = new VBox(8);
+    private final VBox failureCard = new VBox(8);
     private final Label failureTitle = new Label();
     private final Label failureMessage = new Label();
     private final Label rollbackLabel = new Label("Output folder was not modified");
@@ -29,16 +30,17 @@ public final class GenerationReportView extends VBox {
      * Creates an empty report area.
      */
     public GenerationReportView() {
-        super(10);
-        summaryCard.setStyle("-fx-background-color: #ecfdf3; -fx-border-color: #bbf7d0;"
-                + " -fx-padding: 10; -fx-background-radius: 8;");
-        failureCard.setStyle("-fx-background-color: #fef2f2; -fx-border-color: #fecaca;"
-                + " -fx-padding: 10; -fx-background-radius: 8;");
-        failureTitle.setStyle("-fx-text-fill: #b42318; -fx-font-weight: bold;");
+        super(12);
+        summaryCard.getStyleClass().add("card");
+        summaryCard.setPadding(new Insets(16));
+        failureCard.getStyleClass().add("card");
+        failureCard.setPadding(new Insets(16));
+        failureTitle.getStyleClass().addAll("chip", "chip-danger");
         failureMessage.setWrapText(true);
-        failureMessage.setStyle("-fx-text-fill: #b42318;");
+        failureMessage.getStyleClass().add("error-label");
         rollbackLabel.setWrapText(true);
-        rollbackLabel.setStyle("-fx-text-fill: #b42318; -fx-font-style: italic;");
+        rollbackLabel.getStyleClass().add("hint");
+        failureDetails.getStyleClass().add("mono-area");
         failureDetails.setEditable(false);
         failureDetails.setWrapText(true);
         failureDetails.setPrefRowCount(5);
@@ -74,7 +76,7 @@ public final class GenerationReportView extends VBox {
     public void showSummary(GenerationResult result, Duration validationElapsed) {
         long enabled = result.plan().tools().stream().filter(ToolDef::enabled).count();
         Label title = new Label("Generation complete");
-        title.setStyle("-fx-text-fill: #15803d; -fx-font-weight: bold;");
+        title.getStyleClass().addAll("chip", "chip-success");
         Label tools = new Label("Tools: " + enabled);
         Label files = new Label("Files: " + result.fileCount());
         Label total = new Label("Total time: " + StageRow.formatDuration(result.total()));
@@ -83,9 +85,11 @@ public final class GenerationReportView extends VBox {
                 + " ms, sequential estimate "
                 + result.validation().sequentialEstimate().toMillis() + " ms";
         Label validationLine = new Label(validation);
+        validationLine.getStyleClass().add("hint");
         Label output = new Label("Output: "
                 + (result.outputDir() == null ? "-" : result.outputDir().toString()));
         output.setWrapText(true);
+        output.getStyleClass().add("hint");
         summaryCard.getChildren().setAll(title, tools, files, total, validationLine, output);
         summaryCard.setVisible(true);
         summaryCard.setManaged(true);

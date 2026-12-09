@@ -70,7 +70,7 @@ public final class ToolDetailsPanel extends VBox {
 
     private final Host host;
     private final Label placeholder = new Label("Select a tool to edit its details.");
-    private final VBox editor = new VBox(6);
+    private final VBox editor = new VBox(8);
     private final TextField nameField = new TextField();
     private final Label nameError = new Label();
     private final TextField titleField = new TextField();
@@ -92,8 +92,8 @@ public final class ToolDetailsPanel extends VBox {
      */
     public ToolDetailsPanel(Host host) {
         this.host = Objects.requireNonNull(host, "host");
-        setSpacing(8);
-        setPadding(new Insets(8, 0, 0, 0));
+        setSpacing(12);
+        setPadding(new Insets(0));
         setMinWidth(300);
 
         placeholder.setWrapText(true);
@@ -143,34 +143,36 @@ public final class ToolDetailsPanel extends VBox {
     }
 
     private void buildEditor() {
-        Label nameLabel = new Label("Name");
+        Label nameLabel = fieldLabel("Name");
         nameField.setPromptText("tool_name");
         nameError.setWrapText(true);
-        nameError.setStyle("-fx-text-fill: #b42318;");
+        nameError.getStyleClass().add("error-label");
 
-        Label titleLabel = new Label("Title");
+        Label titleLabel = fieldLabel("Title");
         titleField.setPromptText("Short human-readable title");
 
-        Label descriptionLabel = new Label("Description");
+        Label descriptionLabel = fieldLabel("Description");
         descriptionArea.setWrapText(true);
         descriptionArea.setPrefRowCount(3);
 
-        Label sqlLabel = new Label("SQL (read-only)");
+        Label sqlLabel = fieldLabel("SQL (read-only)");
         configureReadOnlyArea(sqlArea, 6);
 
-        Label schemaLabel = new Label("Input schema (read-only)");
+        Label schemaLabel = fieldLabel("Input schema (read-only)");
         configureReadOnlyArea(schemaArea, 8);
 
-        Label paramsLabel = new Label("Parameters");
+        Label paramsLabel = fieldLabel("Parameters");
         paramsList.setPrefHeight(90);
         paramsList.setFocusTraversable(false);
 
         Button improveButton = new Button("Improve descriptions with AI");
+        improveButton.getStyleClass().add("secondary");
         improveButton.setDisable(true);
         improveButton.setTooltip(new Tooltip("AI step is not configured"));
+        resetButton.getStyleClass().add("ghost");
         resetButton.setOnAction(event -> resetSelected());
 
-        HBox buttons = new HBox(8, resetButton, improveButton);
+        HBox buttons = new HBox(12, resetButton, improveButton);
 
         editor.getChildren().addAll(nameLabel, nameField, nameError, titleLabel, titleField,
                 descriptionLabel, descriptionArea, sqlLabel, sqlArea, schemaLabel, schemaArea,
@@ -187,7 +189,13 @@ public final class ToolDetailsPanel extends VBox {
         area.setEditable(false);
         area.setWrapText(false);
         area.setPrefRowCount(rows);
-        area.setStyle("-fx-font-family: 'Menlo', 'Consolas', monospace;");
+        area.getStyleClass().add("mono-area");
+    }
+
+    private static Label fieldLabel(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("field-label");
+        return label;
     }
 
     private void onNameChanged(String candidate) {

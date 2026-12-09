@@ -24,7 +24,9 @@ import javafx.beans.value.ObservableBooleanValue;
 import javafx.concurrent.Task;
 import javafx.concurrent.WorkerStateEvent;
 import javafx.scene.Node;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
@@ -42,7 +44,7 @@ public final class ConnectScreen implements WizardScreen {
     private final ConnectionForm form = new ConnectionForm();
     private final RecentProjectsView recent = new RecentProjectsView();
     private final BooleanProperty validProperty = new SimpleBooleanProperty(false);
-    private final VBox root = new VBox(8);
+    private final HBox root = new HBox(32);
 
     private WizardState state;
     private PlanFile appliedRestore;
@@ -54,8 +56,14 @@ public final class ConnectScreen implements WizardScreen {
         form.setOnInvalidate(this::invalidate);
         form.setOnTest(this::runProbe);
         recent.setOnOpen(this::openPlan);
-        root.getChildren().addAll(recent.content(), form.content());
-        VBox.setVgrow(form.content(), Priority.ALWAYS);
+        Node formNode = form.content();
+        if (formNode instanceof Region formRegion) {
+            formRegion.setMinWidth(520);
+            formRegion.setPrefWidth(640);
+        }
+        root.getChildren().addAll(formNode, recent.content());
+        HBox.setHgrow(formNode, Priority.SOMETIMES);
+        HBox.setHgrow(recent.content(), Priority.ALWAYS);
     }
 
     @Override
@@ -120,7 +128,7 @@ public final class ConnectScreen implements WizardScreen {
                         state.config().set(config);
                         state.schema().set(schema);
                         state.model().set(model);
-                        state.selection().set(Selection.defaults(model));
+                        state.selection().set(restoredSelection(state, model));
                         state.plan().set(null);
                     });
                 } finally {
@@ -132,6 +140,10 @@ public final class ConnectScreen implements WizardScreen {
         task.setOnCancelled(event -> token.cancel());
         task.addEventHandler(WorkerStateEvent.WORKER_STATE_CANCELLED, event -> token.cancel());
         return task;
+    }
+
+    private static Selection restoredSelection(WizardState state, SchemaModel model) {
+        return SchemaMapScreen.restoredSelection(state, model);
     }
 
     private void openPlan(Path path) {
@@ -169,6 +181,29 @@ public final class ConnectScreen implements WizardScreen {
         recent.showRestore("Reopened " + Objects.toString(serverName, "project")
                 + ": enter the password to reconnect");
         recent.refresh(true);
+        Platform.runLater(() -> reconnect(saved, Objects.toString(serverName, "project")));
+    }
+
+    /** Asks for the password in a floating dialog, then connects and jumps to the Tool Map. */
+    private void reconnect(PlanFile saved, String project) {
+        if (state == null || state.restore().get() != saved) {
+            return;
+        }
+        var owner = form.anchorNode().getScene() == null ? null : form.anchorNode().getScene().getWindow();
+        var password = PasswordPrompt.ask(owner, project, form.describeTarget());
+        if (password.isEmpty()) {
+            return;
+        }
+        form.setPassword(password.get());
+        Task<Void> task;
+        try {
+            task = onNext(state);
+        } catch (RuntimeException e) {
+            form.showError("Could not reconnect: " + messageOf(e));
+            return;
+        }
+        state.setJumpAfterTask(2);
+        state.requestedTask().set(task);
     }
 
     private void runProbe() {

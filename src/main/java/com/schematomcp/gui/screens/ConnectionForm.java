@@ -23,6 +23,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
@@ -50,8 +51,8 @@ final class ConnectionForm {
     private final CheckBox rememberCheck = new CheckBox("Remember connection (without password)");
     private final Button testButton = new Button("Test connection");
     private final ProgressBar testProgress = new ProgressBar(ProgressBar.INDETERMINATE_PROGRESS);
-    private final VBox resultBox = new VBox(8);
-    private final VBox root = new VBox(16);
+    private final VBox resultBox = new VBox(12);
+    private final VBox root = new VBox(12);
     private final ScrollPane scroll = new ScrollPane(root);
     private final Preferences preferences = Preferences.userNodeForPackage(ConnectionForm.class);
 
@@ -128,6 +129,23 @@ final class ConnectionForm {
         }
         passwordField.setText("");
         passwordField.requestFocus();
+    }
+
+    void setPassword(String text) {
+        passwordField.setText(text == null ? "" : text);
+    }
+
+    String describeTarget() {
+        String user = trim(usernameField.getText());
+        String url = trim(urlField.getText());
+        String where = url.isEmpty()
+                ? trim(hostField.getText()) + ":" + trim(portField.getText()) + "/" + trim(databaseField.getText())
+                : url;
+        return (user.isEmpty() ? "" : user + " @ ") + where;
+    }
+
+    javafx.scene.Node anchorNode() {
+        return passwordField;
     }
 
     ConnectionConfig buildConfig() {
@@ -214,25 +232,45 @@ final class ConnectionForm {
     }
 
     private void configureLayout() {
+        testButton.getStyleClass().add("primary");
+
         GridPane form = new GridPane();
-        form.setHgap(12); form.setVgap(10);
-        form.addRow(0, new Label("JDBC URL"), urlField);
-        form.addRow(1, new Label("Host"), hostField);
-        form.addRow(2, new Label("Port"), portField);
-        form.addRow(3, new Label("Database"), databaseField);
-        form.addRow(4, new Label("Username"), usernameField);
-        form.addRow(5, new Label("Password"), passwordField);
-        form.addRow(6, new Label("SSL mode"), sslCombo);
-        form.addRow(7, new Label("Schema"), schemaCombo);
+        form.setHgap(8); form.setVgap(12);
+        Label urlLabel = fieldLabel("JDBC URL");
+        urlLabel.visibleProperty().bind(urlField.visibleProperty());
+        urlLabel.managedProperty().bind(urlField.managedProperty());
+        form.addRow(0, urlLabel, urlField);
+        form.addRow(1, fieldLabel("Host"), hostField);
+        form.addRow(2, fieldLabel("Port"), portField);
+        form.addRow(3, fieldLabel("Database"), databaseField);
+        form.addRow(4, fieldLabel("Username"), usernameField);
+        form.addRow(5, fieldLabel("Password"), passwordField);
+        form.addRow(6, fieldLabel("SSL mode"), sslCombo);
+        form.addRow(7, fieldLabel("Schema"), schemaCombo);
         GridPane.setHgrow(urlField, Priority.ALWAYS); GridPane.setHgrow(hostField, Priority.ALWAYS);
+        GridPane.setHgrow(portField, Priority.ALWAYS);
         GridPane.setHgrow(databaseField, Priority.ALWAYS);
         GridPane.setHgrow(usernameField, Priority.ALWAYS);
+        GridPane.setHgrow(passwordField, Priority.ALWAYS);
+        GridPane.setHgrow(sslCombo, Priority.ALWAYS);
+        GridPane.setHgrow(schemaCombo, Priority.ALWAYS);
+        for (Region column : new Region[]{urlField, hostField, portField, databaseField,
+                usernameField, passwordField, sslCombo, schemaCombo}) {
+            column.setMaxWidth(Double.MAX_VALUE);
+        }
 
         HBox testRow = new HBox(12, testButton, testProgress);
         testRow.setAlignment(Pos.CENTER_LEFT);
-        root.setPadding(new Insets(20));
+        root.setPadding(new Insets(0));
+        root.setMaxWidth(640);
         root.getChildren().addAll(urlToggle, form, rememberCheck, testRow, resultBox);
         scroll.setFitToWidth(true);
+    }
+
+    private static Label fieldLabel(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("field-label");
+        return label;
     }
 
     private void configureActions() {
@@ -273,13 +311,14 @@ final class ConnectionForm {
 
     private static Label card(String text, String kind) {
         Label label = new Label(text);
-        label.setWrapText(true); label.setMaxWidth(Double.MAX_VALUE);
-        String colors = switch (kind) {
-            case "success" -> "-fx-background-color:#e6f4ea;-fx-border-color:#34a853;-fx-text-fill:#1e4620;";
-            case "warning" -> "-fx-background-color:#fff4e5;-fx-border-color:#f0a500;-fx-text-fill:#6b4a00;";
-            default -> "-fx-background-color:#fdecea;-fx-border-color:#d93025;-fx-text-fill:#611a15;";
-        };
-        label.setStyle(colors + "-fx-padding:10 14;-fx-background-radius:6;-fx-border-radius:6;-fx-border-width:1;");
+        label.setWrapText(true);
+        label.setMaxWidth(Double.MAX_VALUE);
+        label.setPadding(new Insets(10, 14, 10, 14));
+        label.getStyleClass().addAll("card", "chip", switch (kind) {
+            case "success" -> "chip-success";
+            case "warning" -> "chip-warning";
+            default -> "chip-danger";
+        });
         return label;
     }
 

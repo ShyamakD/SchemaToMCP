@@ -28,7 +28,6 @@ import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.control.Separator;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.BorderPane;
@@ -54,7 +53,6 @@ public final class MainWindow {
     private final ExecutorService executor;
     private final WizardState state;
     private final List<WizardScreen> screens;
-    private final List<Label> stepLabels = new ArrayList<>();
 
     private final BorderPane root = new BorderPane();
     private final Label heading = new Label();
@@ -67,7 +65,7 @@ public final class MainWindow {
     private final VBox errorBox = new VBox(6);
     private final Button backButton = new Button("Back");
     private final Button nextButton = new Button("Next");
-    private final HBox stepBar = new HBox(8);
+    private final StepBar stepBar;
     private final TestScreen testScreen = new TestScreen();
 
     private int currentIndex;
@@ -86,6 +84,19 @@ public final class MainWindow {
                 Math.max(2, Runtime.getRuntime().availableProcessors()), daemonFactory());
         this.state = new WizardState(executor);
         this.screens = createScreens();
+        List<String> titles = new ArrayList<>();
+        for (WizardScreen screen : screens) {
+            titles.add(screen.title());
+        }
+        this.stepBar = new StepBar(titles);
+        this.state.requestedTask().addListener((observable, oldTask, task) -> {
+            if (task != null) {
+                state.requestedTask().set(null);
+                if (runningTask == null) {
+                    runTask(task);
+                }
+            }
+        });
 
         buildUi();
         showScreen(0);
@@ -102,6 +113,15 @@ public final class MainWindow {
      */
     public WizardState state() {
         return state;
+    }
+
+    /**
+     * Shows the wizard screen at the given index.
+     *
+     * @param index zero-based screen index
+     */
+    public void showStep(int index) {
+        showScreen(index);
     }
 
     private List<WizardScreen> createScreens() {
@@ -122,7 +142,7 @@ public final class MainWindow {
                 return screen;
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            // ConnectScreen is owned by another agent; use a placeholder until present.
+            // ConnectScreen may not be available yet; use a placeholder until present.
         }
         return new PlaceholderScreen("Connect");
     }
@@ -131,6 +151,8 @@ public final class MainWindow {
         stage.setTitle("SchemaToMCP");
         stage.setMinWidth(MIN_WIDTH);
         stage.setMinHeight(MIN_HEIGHT);
+
+        heading.getStyleClass().add("screen-heading");
 
         root.setTop(buildTop());
         root.setCenter(new VBox());
@@ -142,31 +164,31 @@ public final class MainWindow {
             scene.getStylesheets().add(css.toExternalForm());
         }
         stage.setScene(scene);
+        if (stage.getWidth() < 1280) {
+            stage.setWidth(1280);
+        }
+        if (stage.getHeight() < 800) {
+            stage.setHeight(800);
+        }
         stage.show();
     }
 
     private Node buildTop() {
         MenuBar menuBar = buildMenuBar();
-        stepBar.setAlignment(Pos.CENTER_LEFT);
-        stepBar.setPadding(new Insets(8, 12, 8, 12));
-        stepBar.getStyleClass().add("step-bar");
-        for (int i = 0; i < screens.size(); i++) {
-            if (i > 0) {
-                Label arrow = new Label(">");
-                arrow.getStyleClass().add("step-arrow");
-                stepBar.getChildren().add(arrow);
-            }
-            Label label = new Label((i + 1) + ". " + screens.get(i).title());
-            label.getStyleClass().add("step-label");
-            stepLabels.add(label);
-            stepBar.getChildren().add(label);
-        }
-        heading.getStyleClass().add("screen-heading");
-        heading.setPadding(new Insets(4, 12, 8, 12));
 
-        VBox top = new VBox(menuBar, stepBar, heading, new Separator());
-        top.getStyleClass().add("top-box");
-        return top;
+        Label mark = new Label("S");
+        mark.getStyleClass().add("brand-mark");
+        Label brand = new Label("SchemaToMCP");
+        brand.getStyleClass().add("brand");
+
+        Region space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        HBox header = new HBox(10, mark, brand, space, stepBar);
+        header.getStyleClass().add("top-box");
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.setPadding(new Insets(14, 24, 14, 24));
+
+        return new VBox(menuBar, header);
     }
 
     private MenuBar buildMenuBar() {
@@ -250,16 +272,25 @@ public final class MainWindow {
         progressBar.setPrefWidth(260);
         progressBar.setVisible(false);
         progressBar.setManaged(false);
+        cancelButton.getStyleClass().add("danger");
         cancelButton.setVisible(false);
         cancelButton.setManaged(false);
         cancelButton.setOnAction(event -> cancelRunningTask());
 
         statusLabel.getStyleClass().add("status-label");
+        backButton.getStyleClass().add("secondary");
+        nextButton.getStyleClass().add("primary");
+        nextButton.setMinWidth(110);
+        backButton.setOnAction(event -> goBack());
+        nextButton.setOnAction(event -> goNext());
+        nextButton.setDefaultButton(true);
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox progressRow = new HBox(10, statusLabel, spacer, progressBar, cancelButton);
-        progressRow.setAlignment(Pos.CENTER_LEFT);
-        progressRow.setPadding(new Insets(6, 12, 0, 12));
+        HBox bar = new HBox(10, statusLabel, progressBar, spacer,
+                cancelButton, backButton, nextButton);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.setPadding(new Insets(10, 16, 10, 16));
 
         errorLabel.getStyleClass().add("error-label");
         errorLabel.setWrapText(true);
@@ -269,19 +300,12 @@ public final class MainWindow {
         errorDetailsPane.setExpanded(false);
         errorDetailsPane.getStyleClass().add("error-details");
         errorBox.getStyleClass().add("error-box");
-        errorBox.setPadding(new Insets(8, 12, 0, 12));
+        errorBox.setPadding(new Insets(0, 16, 8, 16));
         errorBox.getChildren().addAll(errorLabel, errorDetailsPane);
         errorBox.setVisible(false);
         errorBox.setManaged(false);
 
-        backButton.setOnAction(event -> goBack());
-        nextButton.setOnAction(event -> goNext());
-        nextButton.setDefaultButton(true);
-        HBox nav = new HBox(10, backButton, nextButton);
-        nav.setAlignment(Pos.CENTER_RIGHT);
-        nav.setPadding(new Insets(10, 12, 12, 12));
-
-        VBox bottom = new VBox(progressRow, errorBox, nav);
+        VBox bottom = new VBox(bar, errorBox);
         bottom.getStyleClass().add("bottom-box");
         return bottom;
     }
@@ -289,9 +313,21 @@ public final class MainWindow {
     private void showScreen(int index) {
         currentIndex = Math.max(0, Math.min(index, screens.size() - 1));
         WizardScreen screen = screens.get(currentIndex);
-        heading.setText(screen.title());
-        root.setCenter(screen.content());
-        BorderPane.setMargin(root.getCenter(), new Insets(8, 12, 0, 12));
+        heading.setText(switch (currentIndex) {
+            case 0 -> "Connect a database";
+            case 1 -> "Choose what to expose";
+            case 2 -> "Review MCP tools";
+            case 3 -> "Generate the server";
+            default -> "Test the server";
+        });
+
+        Node content = screen.content();
+        VBox card = new VBox(16, heading, content);
+        card.getStyleClass().add("content-card");
+        VBox.setVgrow(content, Priority.ALWAYS);
+        root.setCenter(card);
+        BorderPane.setMargin(card, new Insets(16));
+
         clearError();
         statusLabel.setText("Ready");
         updateStepBar();
@@ -306,21 +342,17 @@ public final class MainWindow {
         backButton.setDisable(currentIndex == 0 || runningTask != null);
         ObservableBooleanValue valid = screen.valid() == null ? new SimpleBooleanProperty(true) : screen.valid();
         nextButton.disableProperty().bind(javafx.beans.binding.Bindings.not(valid));
-        nextButton.setText(currentIndex == screens.size() - 1 ? "Finish" : "Next");
+        nextButton.setText(switch (currentIndex) {
+            case 0 -> "Inspect schema";
+            case 1 -> "Review tools";
+            case 2 -> "Continue to generation";
+            case 3 -> "Continue to test";
+            default -> "Finish";
+        });
     }
 
     private void updateStepBar() {
-        for (int i = 0; i < stepLabels.size(); i++) {
-            Label label = stepLabels.get(i);
-            label.getStyleClass().removeAll("step-current", "step-complete", "step-pending");
-            if (i == currentIndex) {
-                label.getStyleClass().add("step-current");
-            } else if (i < currentIndex) {
-                label.getStyleClass().add("step-complete");
-            } else {
-                label.getStyleClass().add("step-pending");
-            }
-        }
+        stepBar.setCurrent(currentIndex);
     }
 
     private void goBack() {
@@ -351,6 +383,12 @@ public final class MainWindow {
     }
 
     private void advance() {
+        int jump = state.jumpAfterTask();
+        if (jump >= 0) {
+            state.setJumpAfterTask(-1);
+            showScreen(jump);
+            return;
+        }
         if (currentIndex >= screens.size() - 1) {
             statusLabel.setText("Done");
             return;
@@ -385,10 +423,12 @@ public final class MainWindow {
         task.setOnFailed(event -> {
             Throwable error = task.getException();
             cleanupTask();
+            state.setJumpAfterTask(-1);
             showError("Action failed.", error);
         });
         task.setOnCancelled(event -> {
             cleanupTask();
+            state.setJumpAfterTask(-1);
             statusLabel.setText("Cancelled");
         });
 

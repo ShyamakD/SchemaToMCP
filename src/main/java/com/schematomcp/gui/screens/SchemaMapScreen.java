@@ -67,7 +67,6 @@ public final class SchemaMapScreen implements WizardScreen {
      * Creates the screen.
      */
     public SchemaMapScreen() {
-        root.setPadding(new Insets(10));
         SplitPane splitPane = new SplitPane(buildLeft(), buildRight());
         splitPane.setDividerPositions(0.30);
         root.setCenter(splitPane);
@@ -151,16 +150,18 @@ public final class SchemaMapScreen implements WizardScreen {
         searchField.setPromptText("Search tables or columns");
         Button selectAll = new Button("Select all");
         Button selectNone = new Button("Select none");
+        selectAll.getStyleClass().add("secondary");
+        selectNone.getStyleClass().add("secondary");
         selectAll.setOnAction(event -> setAllTables(true));
         selectNone.setOnAction(event -> setAllTables(false));
-        HBox actions = new HBox(8, selectAll, selectNone);
+        HBox actions = new HBox(12, selectAll, selectNone);
         actions.setAlignment(Pos.CENTER_LEFT);
 
         treeView.setShowRoot(false);
         treeView.setCellFactory(CheckBoxTreeCell.forTreeView());
 
-        VBox box = new VBox(8, heading, searchField, actions, treeView);
-        box.setPadding(new Insets(0, 10, 0, 0));
+        VBox box = new VBox(12, heading, searchField, actions, treeView);
+        box.setPadding(new Insets(0, 8, 0, 0));
         VBox.setVgrow(treeView, Priority.ALWAYS);
         box.setMinWidth(280);
         box.setPrefWidth(340);
@@ -173,14 +174,17 @@ public final class SchemaMapScreen implements WizardScreen {
         Button zoomIn = new Button("Zoom in");
         Button zoomOut = new Button("Zoom out");
         Button fit = new Button("Fit");
+        zoomIn.getStyleClass().add("secondary");
+        zoomOut.getStyleClass().add("secondary");
+        fit.getStyleClass().add("secondary");
         zoomIn.setOnAction(event -> mermaidView.zoomIn());
         zoomOut.setOnAction(event -> mermaidView.zoomOut());
         fit.setOnAction(event -> mermaidView.fit());
-        HBox controls = new HBox(8, zoomIn, zoomOut, fit);
+        HBox controls = new HBox(12, zoomIn, zoomOut, fit);
         controls.setAlignment(Pos.CENTER_LEFT);
 
         BorderPane pane = new BorderPane();
-        pane.setTop(new VBox(8, heading, controls));
+        pane.setTop(new VBox(12, heading, controls));
         BorderPane.setMargin(pane.getTop(), new Insets(0, 0, 8, 0));
         pane.setCenter(mermaidView);
         return pane;
@@ -345,7 +349,7 @@ public final class SchemaMapScreen implements WizardScreen {
         return currentModel == null ? new Selection(null, Map.of()) : Selection.defaults(currentModel);
     }
 
-    private static Selection restoredSelection(WizardState state, SchemaModel model) {
+    static Selection restoredSelection(WizardState state, SchemaModel model) {
         var restore = state.restore().get();
         if (restore == null || restore.selection() == null) {
             return Selection.defaults(model);

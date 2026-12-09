@@ -43,9 +43,9 @@ public final class StageRow extends HBox {
      */
     public StageRow(Stage stage, String label) {
         this.stage = stage;
-        setSpacing(10);
+        setSpacing(12);
         setAlignment(Pos.CENTER_LEFT);
-        setPadding(new Insets(2, 0, 2, 0));
+        setPadding(new Insets(4, 0, 4, 0));
 
         icon.setMinWidth(90);
         icon.getStyleClass().add("stage-icon");
@@ -107,7 +107,7 @@ public final class StageRow extends HBox {
         result = null;
         startNanos = 0;
         icon.setText(STATE_PENDING);
-        icon.setStyle("-fx-text-fill: #667085;");
+        setStateChip("chip-neutral");
         bar.setProgress(0);
         elapsed.setText("");
     }
@@ -122,7 +122,7 @@ public final class StageRow extends HBox {
         result = null;
         startNanos = System.nanoTime();
         icon.setText(STATE_RUNNING);
-        icon.setStyle("-fx-text-fill: #2563eb;");
+        setStateChip("chip-info");
         bar.setProgress(0);
         elapsed.setText("running");
     }
@@ -148,7 +148,12 @@ public final class StageRow extends HBox {
         finished = true;
         result = stageResult == null ? StageResult.FAILED : stageResult;
         icon.setText(iconFor(result));
-        icon.setStyle("-fx-text-fill: " + colorFor(result) + ";");
+        setStateChip(switch (result) {
+            case SUCCESS -> "chip-success";
+            case FAILED -> "chip-danger";
+            case CANCELLED -> "chip-warning";
+            case SKIPPED -> "chip-neutral";
+        });
         if (result == StageResult.SUCCESS || result == StageResult.SKIPPED) {
             bar.setProgress(1);
         }
@@ -185,12 +190,10 @@ public final class StageRow extends HBox {
         };
     }
 
-    private static String colorFor(StageResult result) {
-        return switch (result) {
-            case SUCCESS -> "#15803d";
-            case FAILED -> "#b42318";
-            case SKIPPED -> "#667085";
-            case CANCELLED -> "#b45309";
-        };
+    private void setStateChip(String variant) {
+        icon.getStyleClass().removeAll("chip", "chip-success", "chip-warning", "chip-danger",
+                "chip-info", "chip-neutral");
+        icon.getStyleClass().add("chip");
+        icon.getStyleClass().add(variant);
     }
 }

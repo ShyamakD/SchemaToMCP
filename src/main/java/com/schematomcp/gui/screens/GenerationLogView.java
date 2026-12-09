@@ -26,9 +26,10 @@ public final class GenerationLogView extends VBox {
      * Creates the log list.
      */
     public GenerationLogView() {
-        super(6);
+        super(8);
         Label heading = new Label("Log");
         heading.getStyleClass().add("section-title");
+        list.getStyleClass().add("mono-area");
         list.setItems(entries);
         list.setCellFactory(view -> new LogCell());
         VBox.setVgrow(list, Priority.ALWAYS);
@@ -65,22 +66,18 @@ public final class GenerationLogView extends VBox {
         @Override
         protected void updateItem(LogEntry item, boolean empty) {
             super.updateItem(item, empty);
+            getStyleClass().removeAll("chip", "chip-info", "chip-warning", "chip-danger");
             if (empty || item == null) {
                 setText(null);
-                setStyle("");
                 return;
             }
             setText(item.message());
-            setStyle("-fx-text-fill: " + colorFor(item.level()) + ";");
-        }
-
-        private static String colorFor(LogLevel level) {
-            return switch (level) {
-                case DEBUG -> "#667085";
-                case INFO -> "#101828";
-                case WARN -> "#b45309";
-                case ERROR -> "#b42318";
-            };
+            switch (item.level()) {
+                case WARN -> getStyleClass().addAll("chip", "chip-warning");
+                case ERROR -> getStyleClass().addAll("chip", "chip-danger");
+                default -> {
+                }
+            }
         }
     }
 }

@@ -4,15 +4,16 @@ import com.schematomcp.model.ToolDef;
 import com.schematomcp.model.ToolPlan;
 import com.schematomcp.plan.ToolEdits;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 import javafx.beans.property.ReadOnlyStringWrapper;
-import javafx.beans.property.SimpleBooleanProperty;
+import javafx.collections.ListChangeListener;
 import javafx.geometry.Insets;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.TableCell;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.Priority;
@@ -26,25 +27,21 @@ import javafx.scene.layout.VBox;
  */
 public final class ToolTableView extends VBox {
 
-    /**
-     * Receives selection and enabled-checkbox changes from the table.
-     */
+    /** Receives selection and enabled-checkbox changes from the table. */
     public interface Listener {
-
-        /**
-         * Called when the selected tool changes.
-         *
-         * @param tool newly selected tool, or {@code null} when nothing is selected
-         */
+        /** Called when the selected tool changes. */
         void toolSelected(ToolDef tool);
 
-        /**
-         * Called when the user toggles a tool's enabled checkbox.
-         *
-         * @param tool    affected tool
-         * @param enabled new enabled state
-         */
+        /** Called when the user toggles a tool's enabled checkbox. */
         void enabledToggled(ToolDef tool, boolean enabled);
+
+        /** Called when the user enables or disables a set of tools in one step. */
+        default void bulkEnabled(Set<String> names, boolean enabled) {
+        }
+
+        /** Called when the user asks to enable only the named tools. */
+        default void bulkOnly(Set<String> names) {
+        }
     }
 
     private static final Listener NOOP = new Listener() {
@@ -56,18 +53,18 @@ public final class ToolTableView extends VBox {
         public void enabledToggled(ToolDef tool, boolean enabled) {
         }
     };
+
     private final TableView<ToolDef> table = new TableView<>();
     private final ComboBox<String> filter = new ComboBox<>();
     private final Label banner = new Label();
-
+    private final ToolBulkBar bulkBar = new ToolBulkBar();
+    private final ToolEnabledHeader enabledHeader = new ToolEnabledHeader();
     private Listener listener = NOOP;
     private ToolPlan plan;
     private int selectedPlanIndex = -1;
     private boolean refreshing;
 
-    /**
-     * Creates the tool table and filter.
-     */
+    /** Creates the tool table and filter. */
     public ToolTableView() {
         setSpacing(8);
         setPadding(new Insets(0, 8, 0, 0));
@@ -77,7 +74,6 @@ public final class ToolTableView extends VBox {
         heading.getStyleClass().add("section-title");
         filter.setPromptText("Filter by table");
         filter.setPrefWidth(Double.MAX_VALUE);
-
         banner.setWrapText(true);
         banner.setStyle("-fx-background-color: #fef2f2; -fx-border-color: #fecaca;"
                 + " -fx-text-fill: #b42318; -fx-padding: 6; -fx-background-radius: 6;");
@@ -85,7 +81,8 @@ public final class ToolTableView extends VBox {
         banner.setManaged(false);
 
         buildTable();
-        getChildren().addAll(heading, filter, banner, table);
+        wireBulkActions();
+        getChildren().addAll(heading, filter, bulkBar, banner, table);
         VBox.setVgrow(table, Priority.ALWAYS);
 
         filter.setOnAction(event -> {
@@ -94,21 +91,18 @@ public final class ToolTableView extends VBox {
                 listener.toolSelected(selectedTool());
             }
         });
-        table.getSelectionModel().selectedItemProperty().addListener(
-                (obs, oldValue, selected) -> {
-                    if (refreshing) {
-                        return;
-                    }
-                    selectedPlanIndex = indexOfPlan(selected);
-                    listener.toolSelected(selected);
-                });
+        table.getSelectionModel().selectedItemProperty().addListener((obs, oldValue, selected) -> {
+            if (refreshing) {
+                return;
+            }
+            selectedPlanIndex = indexOfPlan(selected);
+            listener.toolSelected(selected);
+        });
+        table.getSelectionModel().getSelectedItems().addListener(
+                (ListChangeListener<ToolDef>) change -> updateCounts());
     }
 
-    /**
-     * Sets the callback listener.
-     *
-     * @param listener listener, or {@code null} to clear
-     */
+    /** Sets the callback listener. */
     public void setListener(Listener listener) {
         this.listener = listener == null ? NOOP : listener;
     }
@@ -122,31 +116,32 @@ public final class ToolTableView extends VBox {
     public void update(ToolPlan plan, int preferredIndex) {
         this.plan = plan;
         String previousFilter = filter.getValue();
+        Set<String> keepSelected = selectedToolNames();
         refreshing = true;
         try {
             rebuildFilter(previousFilter);
             refreshRows(preferredIndex);
+            if (keepSelected.size() > 1) {
+                for (int i = 0; i < table.getItems().size(); i++) {
+                    if (keepSelected.contains(table.getItems().get(i).name())) {
+                        table.getSelectionModel().select(i);
+                    }
+                }
+            }
         } finally {
             refreshing = false;
         }
         updateBanner();
+        updateCounts();
         listener.toolSelected(selectedTool());
     }
 
-    /**
-     * Returns the plan index of the selected tool.
-     *
-     * @return plan index, or {@code -1} when nothing is selected
-     */
+    /** Returns the plan index of the selected tool, or -1. */
     public int selectedPlanIndex() {
         return selectedPlanIndex;
     }
 
-    /**
-     * Returns the selected tool.
-     *
-     * @return selected tool, or {@code null} when nothing is selected
-     */
+    /** Returns the selected tool, or null. */
     public ToolDef selectedTool() {
         if (plan == null || selectedPlanIndex < 0 || selectedPlanIndex >= plan.tools().size()) {
             return null;
@@ -154,60 +149,89 @@ public final class ToolTableView extends VBox {
         return plan.tools().get(selectedPlanIndex);
     }
 
+    /** Returns the names of the currently selected rows. */
+    public Set<String> selectedToolNames() {
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        for (ToolDef tool : table.getSelectionModel().getSelectedItems()) {
+            if (tool != null && tool.name() != null) {
+                names.add(tool.name());
+            }
+        }
+        return names;
+    }
+
+    /** Returns the names of the rows currently shown by the filter. */
+    public List<String> visibleToolNames() {
+        List<String> names = new ArrayList<>();
+        for (ToolDef tool : table.getItems()) {
+            if (tool != null && tool.name() != null) {
+                names.add(tool.name());
+            }
+        }
+        return names;
+    }
+
     private void buildTable() {
-        TableColumn<ToolDef, Boolean> enabledColumn = new TableColumn<>("Enabled");
-        enabledColumn.setPrefWidth(76);
-        enabledColumn.setCellValueFactory(cell -> new SimpleBooleanProperty(cell.getValue().enabled()));
-        enabledColumn.setCellFactory(column -> new TableCell<ToolDef, Boolean>() {
-            private final CheckBox checkBox = new CheckBox();
-
-            {
-                checkBox.setOnAction(event -> {
-                    int row = getIndex();
-                    if (row < 0 || row >= getTableView().getItems().size()) {
-                        return;
-                    }
-                    ToolDef tool = getTableView().getItems().get(row);
-                    listener.enabledToggled(tool, checkBox.isSelected());
-                });
-            }
-
-            @Override
-            protected void updateItem(Boolean item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setGraphic(null);
-                } else {
-                    checkBox.setSelected(item);
-                    setGraphic(checkBox);
-                }
-            }
-        });
-
-        TableColumn<ToolDef, String> nameColumn = new TableColumn<>("Name");
-        nameColumn.setPrefWidth(190);
-        nameColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().name()));
-
-        TableColumn<ToolDef, String> kindColumn = new TableColumn<>("Kind");
-        kindColumn.setPrefWidth(110);
-        kindColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(
-                cell.getValue().kind() == null ? "" : cell.getValue().kind().name()));
-
-        TableColumn<ToolDef, String> tableColumn = new TableColumn<>("Table");
-        tableColumn.setPrefWidth(120);
-        tableColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(cell.getValue().table()));
-
-        TableColumn<ToolDef, String> paramsColumn = new TableColumn<>("Params");
-        paramsColumn.setPrefWidth(70);
-        paramsColumn.setCellValueFactory(cell -> new ReadOnlyStringWrapper(
-                String.valueOf(cell.getValue().params().size())));
-
+        table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        TableColumn<ToolDef, Boolean> enabledColumn = enabledHeader.buildColumn(
+                (tool, enabled) -> listener.enabledToggled(tool, enabled));
+        TableColumn<ToolDef, String> nameColumn = column("Name", 190, t -> t.name());
+        TableColumn<ToolDef, String> kindColumn = column("Kind", 110,
+                t -> t.kind() == null ? "" : t.kind().name());
+        TableColumn<ToolDef, String> tableColumn = column("Table", 120, ToolDef::table);
+        TableColumn<ToolDef, String> paramsColumn = column("Params", 70,
+                t -> String.valueOf(t.params().size()));
         table.getColumns().add(enabledColumn);
         table.getColumns().add(nameColumn);
         table.getColumns().add(kindColumn);
         table.getColumns().add(tableColumn);
         table.getColumns().add(paramsColumn);
         table.setPlaceholder(new Label("No tools planned."));
+    }
+
+    private static TableColumn<ToolDef, String> column(String title, int width,
+            java.util.function.Function<ToolDef, String> value) {
+        TableColumn<ToolDef, String> col = new TableColumn<>(title);
+        col.setPrefWidth(width);
+        col.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
+        return col;
+    }
+
+    private void wireBulkActions() {
+        enabledHeader.setAction(enabled -> listener.bulkEnabled(
+                new LinkedHashSet<>(visibleToolNames()), enabled));
+        bulkBar.setActions(new ToolBulkBar.Actions() {
+            @Override
+            public void selectAll() {
+                table.getSelectionModel().selectAll();
+            }
+
+            @Override
+            public void selectNone() {
+                table.getSelectionModel().clearSelection();
+            }
+
+            @Override
+            public void invert() {
+                for (int i = 0; i < table.getItems().size(); i++) {
+                    if (table.getSelectionModel().isSelected(i)) {
+                        table.getSelectionModel().clearSelection(i);
+                    } else {
+                        table.getSelectionModel().select(i);
+                    }
+                }
+            }
+
+            @Override
+            public void enableSelected(boolean enabled) {
+                listener.bulkEnabled(selectedToolNames(), enabled);
+            }
+
+            @Override
+            public void onlySelected() {
+                listener.bulkOnly(selectedToolNames());
+            }
+        });
     }
 
     private void rebuildFilter(String previousValue) {
@@ -223,11 +247,7 @@ public final class ToolTableView extends VBox {
             items.addAll(tables);
         }
         filter.getItems().setAll(items);
-        if (previousValue != null && items.contains(previousValue)) {
-            filter.setValue(previousValue);
-        } else {
-            filter.setValue("All");
-        }
+        filter.setValue(previousValue != null && items.contains(previousValue) ? previousValue : "All");
     }
 
     private void refreshRows(int keepIndex) {
@@ -242,11 +262,13 @@ public final class ToolTableView extends VBox {
             if (row < 0) {
                 row = 0;
             }
+            table.getSelectionModel().clearSelection();
             table.getSelectionModel().select(row);
             selectedPlanIndex = indexOfPlan(items.get(row));
         } else {
             table.getSelectionModel().clearSelection();
         }
+        updateCounts();
     }
 
     private List<ToolDef> filteredTools() {
@@ -274,6 +296,19 @@ public final class ToolTableView extends VBox {
         banner.setManaged(overBudget);
     }
 
+    private void updateCounts() {
+        int total = plan == null ? 0 : plan.tools().size();
+        int enabled = plan == null ? 0 : ToolEdits.enabledCount(plan);
+        bulkBar.showCounts(table.getSelectionModel().getSelectedItems().size(), enabled, total);
+        int visibleEnabled = 0;
+        for (ToolDef tool : table.getItems()) {
+            if (tool.enabled()) {
+                visibleEnabled++;
+            }
+        }
+        enabledHeader.refresh(visibleEnabled, table.getItems().size());
+    }
+
     private int indexOfPlan(ToolDef target) {
         if (target == null || plan == null) {
             return -1;
@@ -283,7 +318,7 @@ public final class ToolTableView extends VBox {
                 return i;
             }
         }
-        return plan.tools().indexOf(target);
+        return -1;
     }
 
     private static int indexOfItem(List<ToolDef> items, ToolDef target) {
@@ -295,6 +330,6 @@ public final class ToolTableView extends VBox {
                 return i;
             }
         }
-        return items.indexOf(target);
+        return -1;
     }
 }

@@ -41,8 +41,8 @@ import javafx.util.StringConverter;
 public final class TestScreen implements WizardScreen {
 
     private static final Color STOPPED = Color.web("#98a2b3");
-    private static final Color STARTING = Color.web("#f59e0b");
-    private static final Color RUNNING = Color.web("#16a34a");
+    private static final Color STARTING = Color.web("#f79009");
+    private static final Color RUNNING = Color.web("#12b76a");
 
     private final BorderPane root = new BorderPane();
     private final SimpleBooleanProperty valid = new SimpleBooleanProperty(true);
@@ -72,7 +72,7 @@ public final class TestScreen implements WizardScreen {
         stopButton.setOnAction(event -> stopServer());
         callButton.setOnAction(event -> callTool());
         statusDot.setFill(STOPPED);
-        statusLabel.getStyleClass().add("test-status");
+        statusLabel.getStyleClass().addAll("test-status", "chip", "chip-neutral");
         messageLabel.setWrapText(true);
         outputLabel.setWrapText(true);
         toolCombo.setConverter(new StringConverter<>() {
@@ -94,7 +94,6 @@ public final class TestScreen implements WizardScreen {
             }
             updateControls();
         });
-        root.setPadding(new Insets(10));
         root.setTop(buildTop());
         root.setCenter(buildCenter());
         showMessage("", false);
@@ -130,31 +129,37 @@ public final class TestScreen implements WizardScreen {
     }
 
     private Node buildTop() {
-        HBox toolbar = new HBox(10, startButton, stopButton,
+        startButton.getStyleClass().add("primary");
+        stopButton.getStyleClass().add("danger");
+        callButton.getStyleClass().add("primary");
+        outputLabel.getStyleClass().add("hint");
+
+        HBox toolbar = new HBox(12, startButton, stopButton,
                 new Separator(Orientation.VERTICAL), statusDot, statusLabel);
         toolbar.setAlignment(Pos.CENTER_LEFT);
-        toolbar.getStyleClass().add("test-toolbar");
+        toolbar.getStyleClass().addAll("test-toolbar", "toolbar");
         messageLabel.getStyleClass().add("test-message");
-        VBox top = new VBox(8, toolbar, outputLabel, messageLabel);
-        top.setPadding(new Insets(0, 0, 8, 0));
+        VBox top = new VBox(12, toolbar, outputLabel, messageLabel);
+        top.setPadding(new Insets(0, 0, 12, 0));
         return top;
     }
 
     private Node buildCenter() {
         SplitPane split = new SplitPane(log, buildToolArea());
         split.setOrientation(Orientation.VERTICAL);
-        split.setDividerPositions(0.34);
+        split.setDividerPositions(0.28);
         return split;
     }
 
     private Node buildToolArea() {
-        VBox toolBox = new VBox(6, sectionTitle("Tool"), toolCombo);
+        VBox toolBox = new VBox(8, sectionTitle("Tool"), toolCombo);
         toolCombo.setMaxWidth(Double.MAX_VALUE);
-        HBox toolRow = new HBox(8, toolBox, callButton);
+        HBox toolRow = new HBox(12, toolBox, callButton);
         toolRow.setAlignment(Pos.BOTTOM_LEFT);
         HBox.setHgrow(toolBox, Priority.ALWAYS);
-        VBox formBox = new VBox(6, sectionTitle("Arguments"), inputForm.node());
+        VBox formBox = new VBox(8, sectionTitle("Arguments"), inputForm.node());
         VBox content = new VBox(12, toolRow, formBox, sectionTitle("Exchange"), exchangeView);
+        content.setPadding(new Insets(16, 4, 8, 0));
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.setMinHeight(220);
@@ -242,6 +247,12 @@ public final class TestScreen implements WizardScreen {
     private void setStatus(Color color, String text) {
         statusDot.setFill(color);
         statusLabel.setText(text);
+        String variant = color == RUNNING ? "chip-success"
+                : color == STARTING ? "chip-warning" : "chip-neutral";
+        statusLabel.getStyleClass().removeAll("chip", "chip-success", "chip-warning",
+                "chip-danger", "chip-info", "chip-neutral");
+        statusLabel.getStyleClass().add("chip");
+        statusLabel.getStyleClass().add(variant);
     }
 
     private void showMessage(String text, boolean error) {

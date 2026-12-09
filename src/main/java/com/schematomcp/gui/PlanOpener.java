@@ -31,7 +31,7 @@ public final class PlanOpener {
             errorSink.accept("No plan file was selected.");
             return false;
         }
-        final PlanFile loaded;
+        PlanFile loaded;
         try {
             loaded = PlanFile.load(planFile);
         } catch (Exception e) {
@@ -40,6 +40,7 @@ public final class PlanOpener {
             errorSink.accept("Could not open plan \"" + name + "\": " + rootMessage(e));
             return false;
         }
+        loaded = withRememberedConnection(planFile, loaded);
         state.model().set(null);
         state.selection().set(null);
         state.plan().set(null);
@@ -47,6 +48,36 @@ public final class PlanOpener {
         state.notice().set(null);
         state.restore().set(loaded);
         return true;
+    }
+
+    /**
+     * Generated plan files carry no connection details, so take the URL, user and schema from the
+     * history entry recorded when the project was generated.
+     */
+    private static PlanFile withRememberedConnection(Path planFile, PlanFile loaded) {
+        boolean missing = loaded.jdbcUrl() == null || loaded.jdbcUrl().isBlank()
+                || loaded.user() == null || loaded.user().isBlank();
+        if (!missing) {
+            return loaded;
+        }
+        try {
+            Path wanted = planFile.toAbsolutePath().normalize();
+            for (var entry : com.schematomcp.history.HistoryStore.defaultStore().load()) {
+                if (entry.planPath() != null
+                        && Path.of(entry.planPath()).toAbsolutePath().normalize().equals(wanted)) {
+                    return new PlanFile(loaded.specVersion(), entry.jdbcUrl(), entry.user(),
+                            blankTo(loaded.schema(), entry.schema()), loaded.selection(),
+                            loaded.plan(), loaded.output());
+                }
+            }
+        } catch (RuntimeException ignored) {
+            return loaded;
+        }
+        return loaded;
+    }
+
+    private static String blankTo(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
     }
 
     private static String rootMessage(Throwable error) {

@@ -23,7 +23,7 @@ final class ServerLogView extends VBox {
     private final TextArea area = new TextArea();
 
     ServerLogView() {
-        super(6);
+        super(8);
         Label heading = new Label("Server output");
         heading.getStyleClass().add("section-title");
         area.setEditable(false);

@@ -12,6 +12,7 @@ import com.schematomcp.model.ToolDef;
 import com.schematomcp.model.ToolPlan;
 import com.schematomcp.plan.ToolEdits;
 import java.util.Optional;
+import java.util.Set;
 import javafx.animation.PauseTransition;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
@@ -26,6 +27,7 @@ import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
@@ -119,15 +121,14 @@ public final class ToolMapScreen implements WizardScreen {
     }
 
     private void buildUi() {
-        root.setPadding(new Insets(10));
         noticeLabel.setWrapText(true);
-        noticeLabel.setStyle("-fx-text-fill: #1565c0;");
+        noticeLabel.getStyleClass().addAll("chip", "chip-info");
         noticeLabel.setVisible(false);
         noticeLabel.setManaged(false);
         BorderPane.setMargin(noticeLabel, new Insets(0, 0, 8, 0));
         root.setTop(noticeLabel);
         SplitPane split = new SplitPane(toolView, buildCenter(), buildRight());
-        split.setDividerPositions(0.33, 0.66);
+        split.setDividerPositions(0.46, 0.72);
         root.setCenter(split);
     }
 
@@ -137,6 +138,10 @@ public final class ToolMapScreen implements WizardScreen {
         Button zoomIn = new Button("Zoom in");
         Button zoomOut = new Button("Zoom out");
         Button fit = new Button("Fit");
+        zoomIn.getStyleClass().add("secondary");
+        zoomOut.getStyleClass().add("secondary");
+        fit.getStyleClass().add("secondary");
+        aiButton.getStyleClass().add("secondary");
         zoomIn.setOnAction(event -> diagram.zoomIn());
         zoomOut.setOnAction(event -> diagram.zoomOut());
         fit.setOnAction(event -> diagram.fit());
@@ -146,17 +151,17 @@ public final class ToolMapScreen implements WizardScreen {
         aiButton.setDisable(aiConfig.isEmpty());
         aiButton.setOnAction(event -> startAiEnhancement());
         aiProgress.setVisible(false); aiProgress.setManaged(false);
-        HBox controls = new HBox(8, zoomIn, zoomOut, fit, aiButton, aiProgress);
+        FlowPane controls = new FlowPane(8, 8, zoomIn, zoomOut, fit, aiButton, aiProgress);
         controls.setAlignment(Pos.CENTER_LEFT);
         BorderPane pane = new BorderPane();
-        pane.setTop(new VBox(8, heading, controls));
+        pane.setTop(new VBox(12, heading, controls));
         BorderPane.setMargin(pane.getTop(), new Insets(0, 0, 8, 0));
         pane.setCenter(diagram);
         return pane;
     }
 
     private Node buildRight() {
-        VBox content = new VBox(10, details, new Separator(), outputForm);
+        VBox content = new VBox(12, details, new Separator(), outputForm);
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.setMinWidth(340);
@@ -245,6 +250,16 @@ public final class ToolMapScreen implements WizardScreen {
         @Override
         public void enabledToggled(ToolDef tool, boolean enabled) {
             toggleEnabled(tool, enabled);
+        }
+
+        @Override
+        public void bulkEnabled(Set<String> names, boolean enabled) {
+            applyPlan(ToolEdits.enableMany(currentPlan, names, enabled));
+        }
+
+        @Override
+        public void bulkOnly(Set<String> names) {
+            applyPlan(ToolEdits.enableOnly(currentPlan, names));
         }
     }
 

@@ -30,7 +30,7 @@ final class RecentProjectsView {
     private final ListView<HistoryEntry> list = new ListView<>();
     private final Button openSelected = new Button("Open selected");
     private final Label restoreInfo = new Label();
-    private final VBox root = new VBox(8);
+    private final VBox root = new VBox(12);
 
     private Consumer<Path> openHandler = path -> {
     };
@@ -90,6 +90,15 @@ final class RecentProjectsView {
         list.setCellFactory(view -> cell());
         list.getSelectionModel().selectedItemProperty().addListener(
                 (observable, oldValue, entry) -> openSelected.setDisable(selectedPlan() == null));
+        list.setOnMouseClicked(event -> {
+            if (event.getClickCount() == 2) {
+                Path path = selectedPlan();
+                if (path != null) {
+                    openHandler.accept(path);
+                }
+            }
+        });
+        openSelected.getStyleClass().add("primary");
         openSelected.setDisable(true);
         openSelected.setOnAction(event -> {
             Path path = selectedPlan();
@@ -98,8 +107,9 @@ final class RecentProjectsView {
             }
         });
         Button browse = new Button("Browse plan...");
+        browse.getStyleClass().add("secondary");
         browse.setOnAction(event -> browse());
-        root.getChildren().addAll(heading, restoreInfo, list, new HBox(8, openSelected, browse));
+        root.getChildren().addAll(heading, restoreInfo, list, new HBox(12, openSelected, browse));
     }
 
     private ListCell<HistoryEntry> cell() {

@@ -61,10 +61,9 @@ public final class GenerateScreen implements WizardScreen {
      * Creates the Generate screen and its controls.
      */
     public GenerateScreen() {
-        root.setPadding(new Insets(10));
         root.setTop(stages); root.setCenter(log);
         root.setBottom(buildBottom());
-        BorderPane.setMargin(root.getCenter(), new Insets(10, 0, 10, 0));
+        BorderPane.setMargin(root.getCenter(), new Insets(12, 0, 12, 0));
     }
 
     @Override
@@ -99,10 +98,15 @@ public final class GenerateScreen implements WizardScreen {
         copyButton.setOnAction(event -> copyRunCommand());
         cancelButton.setDisable(true); openButton.setDisable(true); copyButton.setDisable(true);
 
-        HBox buttons = new HBox(8, generateButton, cancelButton, openButton, copyButton);
+        generateButton.getStyleClass().add("primary");
+        cancelButton.getStyleClass().add("danger");
+        openButton.getStyleClass().add("secondary");
+        copyButton.getStyleClass().add("ghost");
+
+        HBox buttons = new HBox(12, generateButton, cancelButton, openButton, copyButton);
         buttons.setAlignment(Pos.CENTER_LEFT);
-        VBox bottom = new VBox(10, report, buttons);
-        bottom.setPadding(new Insets(10, 0, 0, 0));
+        VBox bottom = new VBox(12, report, buttons);
+        bottom.setPadding(new Insets(12, 0, 0, 0));
         return bottom;
     }
 

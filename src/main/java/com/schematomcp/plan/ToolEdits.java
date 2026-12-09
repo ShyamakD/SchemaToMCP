@@ -12,8 +12,9 @@ import java.util.Set;
 /**
  * Pure helpers for editing a {@link ToolPlan} without mutating the immutable records.
  *
- * <p>Every method returns a new {@link ToolDef} or {@link ToolPlan}; the supplied values are never
- * modified. These helpers are used by the Tool Map screen and by plan validation.</p>
+ * <p>Every method yields a {@link ToolDef} or {@link ToolPlan} without modifying the supplied
+ * values, returning an argument unchanged when it already has the requested state. These helpers
+ * are used by the Tool Map screen and by plan validation.</p>
  */
 public final class ToolEdits {
 
@@ -64,6 +65,66 @@ public final class ToolEdits {
         return new ToolDef(tool.name(), tool.title(), tool.description(), tool.kind(), tool.table(),
                 tool.relatedTable(), tool.params(), tool.outputColumns(), tool.sql(),
                 tool.returnsSingleRow(), enabled);
+    }
+
+    /**
+     * Returns a plan with the enabled flag set on every named tool.
+     *
+     * <p>Tools whose names are not in {@code toolNames} keep their current enabled flag, and the
+     * original tool order is preserved. If no tool needs to change, the supplied plan is returned
+     * unchanged.</p>
+     *
+     * @param plan      source plan
+     * @param toolNames names of the tools to update; unknown names are ignored
+     * @param enabled   value to assign to the enabled flag of each named tool
+     * @return the original plan when nothing changes, otherwise a copy carrying the updates
+     * @throws NullPointerException if {@code plan} or {@code toolNames} is {@code null}
+     */
+    public static ToolPlan enableMany(ToolPlan plan, Set<String> toolNames, boolean enabled) {
+        Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(toolNames, "toolNames");
+        List<ToolDef> tools = plan.tools();
+        List<ToolDef> updated = null;
+        for (int i = 0; i < tools.size(); i++) {
+            ToolDef tool = tools.get(i);
+            if (toolNames.contains(tool.name()) && tool.enabled() != enabled) {
+                if (updated == null) {
+                    updated = new ArrayList<>(tools);
+                }
+                updated.set(i, enable(tool, enabled));
+            }
+        }
+        return updated == null ? plan : replaceAll(plan, updated);
+    }
+
+    /**
+     * Returns a plan in which exactly the named tools are enabled.
+     *
+     * <p>Every tool named in {@code toolNames} is enabled and every other tool is disabled, while
+     * the original tool order is preserved. If the flags already match, the supplied plan is
+     * returned unchanged.</p>
+     *
+     * @param plan      source plan
+     * @param toolNames names of the only tools that should remain enabled; unknown names are ignored
+     * @return the original plan when nothing changes, otherwise a copy carrying the updates
+     * @throws NullPointerException if {@code plan} or {@code toolNames} is {@code null}
+     */
+    public static ToolPlan enableOnly(ToolPlan plan, Set<String> toolNames) {
+        Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(toolNames, "toolNames");
+        List<ToolDef> tools = plan.tools();
+        List<ToolDef> updated = null;
+        for (int i = 0; i < tools.size(); i++) {
+            ToolDef tool = tools.get(i);
+            boolean shouldEnable = toolNames.contains(tool.name());
+            if (tool.enabled() != shouldEnable) {
+                if (updated == null) {
+                    updated = new ArrayList<>(tools);
+                }
+                updated.set(i, enable(tool, shouldEnable));
+            }
+        }
+        return updated == null ? plan : replaceAll(plan, updated);
     }
 
     /**

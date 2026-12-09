@@ -37,8 +37,8 @@ public final class OutputOptionsForm extends VBox {
      * Creates an empty output options form.
      */
     public OutputOptionsForm() {
-        setSpacing(8);
-        setPadding(new Insets(8, 0, 0, 0));
+        setSpacing(12);
+        setPadding(new Insets(0));
 
         Label heading = new Label("Output options");
         heading.getStyleClass().add("section-title");
@@ -49,18 +49,27 @@ public final class OutputOptionsForm extends VBox {
         groupIdField.setPromptText("com.example");
 
         Button browse = new Button("Browse...");
+        browse.getStyleClass().add("secondary");
         browse.setOnAction(event -> browseForFolder());
-        HBox folderRow = new HBox(6, outputDirField, browse);
+        HBox folderRow = new HBox(8, outputDirField, browse);
         HBox.setHgrow(outputDirField, Priority.ALWAYS);
+        outputDirField.setMaxWidth(Double.MAX_VALUE);
 
         GridPane grid = new GridPane();
         grid.setHgap(8);
-        grid.setVgap(6);
-        grid.addRow(0, new Label("Folder"), folderRow);
-        grid.addRow(1, new Label("Server name"), serverNameField);
-        grid.addRow(2, new Label("Java package"), javaPackageField);
-        grid.addRow(3, new Label("Group id"), groupIdField);
+        grid.setVgap(12);
+        grid.addRow(0, fieldLabel("Folder"), folderRow);
+        grid.addRow(1, fieldLabel("Server name"), serverNameField);
+        grid.addRow(2, fieldLabel("Java package"), javaPackageField);
+        grid.addRow(3, fieldLabel("Group id"), groupIdField);
         grid.add(overwriteBox, 1, 4);
+        GridPane.setHgrow(folderRow, Priority.ALWAYS);
+        GridPane.setHgrow(serverNameField, Priority.ALWAYS);
+        GridPane.setHgrow(javaPackageField, Priority.ALWAYS);
+        GridPane.setHgrow(groupIdField, Priority.ALWAYS);
+        serverNameField.setMaxWidth(Double.MAX_VALUE);
+        javaPackageField.setMaxWidth(Double.MAX_VALUE);
+        groupIdField.setMaxWidth(Double.MAX_VALUE);
 
         getChildren().addAll(heading, grid);
 
@@ -157,6 +166,12 @@ public final class OutputOptionsForm extends VBox {
 
     private void changed() {
         onChanged.run();
+    }
+
+    private static Label fieldLabel(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("field-label");
+        return label;
     }
 
     private static String text(TextField field) {

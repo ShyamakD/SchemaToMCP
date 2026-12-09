@@ -27,7 +27,7 @@ public final class GenerationStagesView extends VBox {
      * Creates the stage list with one row per post-planning stage.
      */
     public GenerationStagesView() {
-        super(6);
+        super(12);
         Label heading = new Label("Generation stages");
         heading.getStyleClass().add("section-title");
         getChildren().add(heading);
@@ -38,7 +38,9 @@ public final class GenerationStagesView extends VBox {
         rows.add(new StageRow(Stage.PUBLISH, "Publish"));
         getChildren().addAll(rows);
         overall.setMaxWidth(Double.MAX_VALUE);
-        HBox overallRow = new HBox(10, new Label("Overall"), overall);
+        Label overallLabel = new Label("Overall");
+        overallLabel.getStyleClass().add("field-label");
+        HBox overallRow = new HBox(10, overallLabel, overall);
         overallRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(overall, Priority.ALWAYS);
         getChildren().add(overallRow);
