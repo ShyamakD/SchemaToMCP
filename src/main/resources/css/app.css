@@ -122,3 +122,21 @@
     -fx-font-family: "SF Mono", "Menlo", "Consolas", monospace;
     -fx-font-size: 12px;
 }
+
+.recent-section {
+    -fx-padding: 10 20 0 20;
+}
+
+.recent-missing {
+    -fx-text-fill: #98a2b3;
+}
+
+.restore-info {
+    -fx-background-color: #e8f0fe;
+    -fx-border-color: #4285f4;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-border-width: 1;
+    -fx-text-fill: #174ea6;
+    -fx-padding: 8 10;
+}

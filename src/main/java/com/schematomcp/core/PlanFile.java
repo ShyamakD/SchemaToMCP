@@ -69,7 +69,7 @@ public record PlanFile(String specVersion, String jdbcUrl, String user, String s
      * @param url original URL, possibly containing credentials
      * @return the sanitized URL; {@code null} when the input is {@code null}
      */
-    static String sanitizeJdbcUrl(String url) {
+    public static String sanitizeJdbcUrl(String url) {
         if (url == null) {
             return null;
         }

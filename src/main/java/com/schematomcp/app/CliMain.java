@@ -14,6 +14,8 @@ import com.schematomcp.core.ProgressListener;
 import com.schematomcp.db.ConnectionConfig;
 import com.schematomcp.db.SchemaIntrospector;
 import com.schematomcp.db.SimpleConnectionPool;
+import com.schematomcp.history.HistoryEntry;
+import com.schematomcp.history.HistoryStore;
 import com.schematomcp.model.ParamDef;
 import com.schematomcp.model.SchemaModel;
 import com.schematomcp.model.ToolDef;
@@ -27,6 +29,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -62,6 +65,7 @@ public final class CliMain {
               --overwrite               Overwrite existing output (backs it up first)
               --ai                      Improve tool descriptions with AI (needs AI_BASE_URL, AI_API_KEY, AI_MODEL)
               --dry-run                 INTROSPECT, PLAN, VALIDATE and print tools; write nothing
+              --list-history            List remembered projects (newest first) and exit
               --help                    Show this help and exit
 
             Exit codes: 0 ok, 1 user error, 2 DB connection error, 3 validation failure,
@@ -73,7 +77,7 @@ public final class CliMain {
             "--plan", "--out", "--package", "--server-name");
 
     private static final Set<String> BOOLEAN_FLAGS = Set.of(
-            "--cli", "--overwrite", "--ai", "--dry-run", "--help");
+            "--cli", "--overwrite", "--ai", "--dry-run", "--list-history", "--help");
 
     private CliMain() {
     }
@@ -109,6 +113,10 @@ public final class CliMain {
         }
         if (flags.contains("--help")) {
             printUsage(System.out);
+            return 0;
+        }
+        if (flags.contains("--list-history")) {
+            listHistory();
             return 0;
         }
         DescriptionEnhancer enhancer = null;
@@ -224,6 +232,12 @@ public final class CliMain {
                 return 0;
             }
             long toolCount = result.plan().tools().stream().filter(ToolDef::enabled).count();
+            try {
+                HistoryStore.defaultStore().record(HistoryEntry.from(result.plan().serverName(),
+                        result.outputDir(), config.jdbcUrl(), schema, config.user(), (int) toolCount));
+            } catch (IOException | RuntimeException e) {
+                System.err.println("WARN could not record project history: " + message(e));
+            }
             System.out.println("Generated " + toolCount + " tool(s), " + result.fileCount()
                     + " file(s) in " + result.outputDir());
             return 0;
@@ -285,6 +299,18 @@ public final class CliMain {
             return CliSelections.apply(model, tables, hide, filter);
         } finally {
             pool.shutdown();
+        }
+    }
+
+    private static void listHistory() {
+        List<HistoryEntry> entries = HistoryStore.defaultStore().load();
+        if (entries.isEmpty()) {
+            System.out.println("No projects yet.");
+            return;
+        }
+        for (HistoryEntry entry : entries) {
+            System.out.println(entry.generatedAt() + "  " + entry.name() + "  " + entry.outputDir()
+                    + "  (" + entry.toolCount() + " tools)");
         }
     }
 

@@ -65,9 +65,30 @@ java -jar target/schema-to-mcp.jar --cli --help
 | `--overwrite` | Back up and replace an existing output directory |
 | `--ai` | Enable the optional AI description-improvement step (needs `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`) |
 | `--dry-run` | INTROSPECT, PLAN, VALIDATE, print tools; write nothing |
+| `--list-history` | List remembered projects (newest first) and exit; no database connection needed |
 
 Progress is printed to stderr. Exit codes: `0` ok, `1` user error, `2` DB connection error,
 `3` validation failure, `4` compile failure, `5` I/O failure, `130` cancelled.
+
+## Reopening a project
+
+Every successful generation is remembered in a per-user history file at
+`~/.schematomcp/history.json`. Each entry stores the project name, output directory, plan path,
+sanitized JDBC URL, schema, user, tool count and generation time. **The password is never stored.**
+
+There are three ways to reopen a project:
+
+- **Recent projects** on the Connect screen lists remembered projects; select one and choose
+  **Open selected**, or use **Browse plan...** to pick any `.schematomcp/plan.json` file.
+- **File > Open plan...** opens a plan file directly.
+- **File > Open recent** lists the same projects and offers **Clear list**.
+
+Opening a project reloads the saved JDBC URL, user, schema, table selection and tool edits, then
+asks for the password to reconnect. The schema is introspected again and the saved edits are merged
+by tool key, so missing and newly discovered tools are reported instead of being silently dropped.
+
+For headless reruns use `--plan <file>` together with `--url`, `--user` and `--password-env`;
+`--list-history` prints the remembered projects and exits without connecting.
 
 ## Optional AI descriptions
 

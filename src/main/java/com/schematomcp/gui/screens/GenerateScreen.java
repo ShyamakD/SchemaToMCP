@@ -11,10 +11,13 @@ import com.schematomcp.core.Stage;
 import com.schematomcp.core.StageResult;
 import com.schematomcp.gui.WizardScreen;
 import com.schematomcp.gui.WizardState;
+import com.schematomcp.history.HistoryEntry;
+import com.schematomcp.history.HistoryStore;
 import com.schematomcp.model.SchemaModel;
 import com.schematomcp.model.ToolPlan;
 import com.schematomcp.plan.PlannerOptions;
 import java.awt.Desktop;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import javafx.application.Platform;
@@ -59,8 +62,7 @@ public final class GenerateScreen implements WizardScreen {
      */
     public GenerateScreen() {
         root.setPadding(new Insets(10));
-        root.setTop(stages);
-        root.setCenter(log);
+        root.setTop(stages); root.setCenter(log);
         root.setBottom(buildBottom());
         BorderPane.setMargin(root.getCenter(), new Insets(10, 0, 10, 0));
     }
@@ -95,9 +97,7 @@ public final class GenerateScreen implements WizardScreen {
         cancelButton.setOnAction(event -> cancelRun());
         openButton.setOnAction(event -> openOutputFolder());
         copyButton.setOnAction(event -> copyRunCommand());
-        cancelButton.setDisable(true);
-        openButton.setDisable(true);
-        copyButton.setDisable(true);
+        cancelButton.setDisable(true); openButton.setDisable(true); copyButton.setDisable(true);
 
         HBox buttons = new HBox(8, generateButton, cancelButton, openButton, copyButton);
         buttons.setAlignment(Pos.CENTER_LEFT);
@@ -112,9 +112,7 @@ public final class GenerateScreen implements WizardScreen {
     }
 
     private void startGeneration() {
-        if (runningTask != null || state == null) {
-            return;
-        }
+        if (runningTask != null || state == null) return;
         if (!prerequisitesPresent()) {
             report.showFailure(null, new IllegalStateException(
                     "Connect, introspect a schema and plan tools first."), false);
@@ -170,14 +168,25 @@ public final class GenerateScreen implements WizardScreen {
         cancelToken = null;
         lastOutput = result.outputDir();
         state.result().set(result);
+        var config = state.config().get();
+        var schema = state.schema().get();
+        state.executor().submit(() -> {
+            try {
+                HistoryStore.defaultStore().record(HistoryEntry.from(result.plan().serverName(),
+                        result.outputDir(), config.jdbcUrl(), schema, config.user(),
+                        (int) result.plan().tools().stream().filter(tool -> tool.enabled()).count()));
+            } catch (IOException e) {
+                Platform.runLater(() -> log.append(LogLevel.WARN,
+                        "Could not save project history: " + e.getMessage()));
+            }
+        });
         report.showSummary(result, validationElapsed);
         valid.set(true);
         stages.complete();
         generateButton.setDisable(false);
         cancelButton.setDisable(true);
         openButton.setDisable(lastOutput == null);
-        copyButton.setDisable(lastOutput == null || lastServerName == null
-                || lastServerName.isBlank());
+        copyButton.setDisable(lastOutput == null || lastServerName == null || lastServerName.isBlank());
         log.append(LogLevel.INFO, "Generation finished successfully.");
     }
 
@@ -205,16 +214,14 @@ public final class GenerateScreen implements WizardScreen {
                     validateStartNanos = System.nanoTime();
                 }
                 Platform.runLater(() -> {
-                    stages.stageStarted(stage, totalUnits);
-                    log.append(LogLevel.INFO, stage + " started");
+                    stages.stageStarted(stage, totalUnits); log.append(LogLevel.INFO, stage + " started");
                 });
             }
 
             @Override
             public void unitCompleted(Stage stage, String unitName) {
                 Platform.runLater(() -> {
-                    stages.unitCompleted(stage);
-                    log.append(LogLevel.DEBUG, stage + ": " + unitName);
+                    stages.unitCompleted(stage); log.append(LogLevel.DEBUG, stage + ": " + unitName);
                 });
             }
 
@@ -232,8 +239,7 @@ public final class GenerateScreen implements WizardScreen {
                 Platform.runLater(() -> {
                     StageResult safe = result == null ? StageResult.FAILED : result;
                     stages.stageFinished(stage, safe);
-                    log.append(safe == StageResult.FAILED ? LogLevel.ERROR : LogLevel.INFO,
-                            stage + ": " + safe);
+                    log.append(safe == StageResult.FAILED ? LogLevel.ERROR : LogLevel.INFO, stage + ": " + safe);
                 });
             }
         };
@@ -248,16 +254,12 @@ public final class GenerateScreen implements WizardScreen {
         valid.set(false);
         lastOutput = null;
         lastServerName = null;
-        if (state != null) {
-            state.result().set(null);
-        }
+        if (state != null) state.result().set(null);
     }
 
     private void openOutputFolder() {
         Path output = lastOutput;
-        if (output == null || state == null) {
-            return;
-        }
+        if (output == null || state == null) return;
         state.executor().submit(() -> {
             try {
                 if (!Desktop.isDesktopSupported()) {
@@ -274,9 +276,7 @@ public final class GenerateScreen implements WizardScreen {
     }
 
     private void copyRunCommand() {
-        if (lastOutput == null || lastServerName == null || lastServerName.isBlank()) {
-            return;
-        }
+        if (lastOutput == null || lastServerName == null || lastServerName.isBlank()) return;
         Path jar = lastOutput.resolve("target").resolve(lastServerName + ".jar");
         String command = "mvn -q package" + System.lineSeparator()
                 + "java -jar \"" + jar + "\"";

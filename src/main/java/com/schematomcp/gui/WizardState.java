@@ -2,6 +2,7 @@ package com.schematomcp.gui;
 
 import com.schematomcp.core.GenerationResult;
 import com.schematomcp.core.OutputOptions;
+import com.schematomcp.core.PlanFile;
 import com.schematomcp.db.ConnectionConfig;
 import com.schematomcp.model.SchemaModel;
 import com.schematomcp.model.ToolPlan;
@@ -31,6 +32,8 @@ public final class WizardState {
     private final ObjectProperty<ToolPlan> plan = new SimpleObjectProperty<>();
     private final ObjectProperty<OutputOptions> output = new SimpleObjectProperty<>();
     private final ObjectProperty<GenerationResult> result = new SimpleObjectProperty<>();
+    private final ObjectProperty<PlanFile> restore = new SimpleObjectProperty<>();
+    private final ObjectProperty<String> notice = new SimpleObjectProperty<>();
 
     /**
      * Creates a new wizard state backed by the given executor.
@@ -121,5 +124,23 @@ public final class WizardState {
      */
     public ObjectProperty<GenerationResult> result() {
         return result;
+    }
+
+    /**
+     * Returns the plan file being reopened, or {@code null} when starting fresh.
+     *
+     * @return restore property
+     */
+    public ObjectProperty<PlanFile> restore() {
+        return restore;
+    }
+
+    /**
+     * Returns a transient notice to show on the next relevant screen.
+     *
+     * @return notice property
+     */
+    public ObjectProperty<String> notice() {
+        return notice;
     }
 }

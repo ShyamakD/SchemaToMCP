@@ -72,6 +72,7 @@ public final class MainWindow {
 
     private int currentIndex;
     private Task<Void> runningTask;
+    private File lastPlanDir;
 
     /**
      * Creates and shows the main window on the given stage.
@@ -169,8 +170,9 @@ public final class MainWindow {
     }
 
     private MenuBar buildMenuBar() {
-        MenuItem openPlan = new MenuItem("Open plan (later)");
-        openPlan.setDisable(true);
+        MenuItem openPlan = new MenuItem("Open plan...");
+        openPlan.setOnAction(event -> openPlanWithChooser());
+        Menu openRecent = new Menu("Open recent");
         MenuItem savePlanItem = new MenuItem("Save plan");
         savePlanItem.disableProperty().bind(state.plan().isNull());
         savePlanItem.setOnAction(event -> savePlan());
@@ -180,12 +182,41 @@ public final class MainWindow {
             executor.shutdownNow();
             stage.close();
         });
-        Menu file = new Menu("File", null, openPlan, savePlanItem, exit);
+        Menu file = new Menu("File", null, openPlan, openRecent, savePlanItem, exit);
+        file.setOnShowing(event -> RecentPlansMenu.populate(openRecent, this::openPlanPath));
 
         MenuItem about = new MenuItem("About");
         about.setOnAction(event -> showAbout());
         Menu help = new Menu("Help", null, about);
         return new MenuBar(file, help);
+    }
+
+    private void openPlanWithChooser() {
+        clearError();
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Open plan");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Plan file", "*.json"));
+        if (lastPlanDir != null && lastPlanDir.isDirectory()) {
+            chooser.setInitialDirectory(lastPlanDir);
+        }
+        File file = chooser.showOpenDialog(stage);
+        if (file == null) {
+            return;
+        }
+        lastPlanDir = file.getParentFile();
+        openPlanPath(file.toPath());
+    }
+
+    private void openPlanPath(java.nio.file.Path path) {
+        if (runningTask != null) {
+            showError("Wait for the current action to finish before opening a plan.", null);
+            return;
+        }
+        clearError();
+        boolean opened = PlanOpener.open(path, state, message -> showError(message, null));
+        if (opened) {
+            showScreen(0);
+        }
     }
 
     private void savePlan() {

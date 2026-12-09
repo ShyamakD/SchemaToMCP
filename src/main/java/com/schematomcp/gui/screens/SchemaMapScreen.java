@@ -106,7 +106,7 @@ public final class SchemaMapScreen implements WizardScreen {
         currentModel = model;
         Selection stateSelection = state.selection().get();
         if (stateSelection == null) {
-            stateSelection = Selection.defaults(model);
+            stateSelection = restoredSelection(state, model);
             state.selection().set(stateSelection);
         }
         currentSelection = stateSelection;
@@ -343,6 +343,19 @@ public final class SchemaMapScreen implements WizardScreen {
             return currentSelection;
         }
         return currentModel == null ? new Selection(null, Map.of()) : Selection.defaults(currentModel);
+    }
+
+    private static Selection restoredSelection(WizardState state, SchemaModel model) {
+        var restore = state.restore().get();
+        if (restore == null || restore.selection() == null) {
+            return Selection.defaults(model);
+        }
+        String connected = state.schema().get() == null ? model.schemaName() : state.schema().get();
+        if (restore.schema() == null || !restore.schema().equals(connected)) {
+            return Selection.defaults(model);
+        }
+        Selection restored = RestoreSelection.applied(restore.selection(), model);
+        return restored == null ? Selection.defaults(model) : restored;
     }
 
     private static boolean matchesFilter(TableInfo table, String filter) {

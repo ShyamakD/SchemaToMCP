@@ -10,10 +10,7 @@ import com.schematomcp.gui.diagram.ToolDiagramBuilder;
 import com.schematomcp.model.SchemaModel;
 import com.schematomcp.model.ToolDef;
 import com.schematomcp.model.ToolPlan;
-import com.schematomcp.plan.PlannerOptions;
-import com.schematomcp.plan.Selection;
 import com.schematomcp.plan.ToolEdits;
-import com.schematomcp.plan.ToolPlanner;
 import java.util.Optional;
 import javafx.animation.PauseTransition;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -53,6 +50,7 @@ public final class ToolMapScreen implements WizardScreen {
     private final Optional<AiConfig> aiConfig = AiConfig.fromEnv();
     private final Button aiButton = new Button("Improve descriptions with AI");
     private final ProgressIndicator aiProgress = new ProgressIndicator();
+    private final Label noticeLabel = new Label();
 
     private WizardState state;
     private ToolPlan currentPlan;
@@ -88,20 +86,26 @@ public final class ToolMapScreen implements WizardScreen {
     @Override
     public void onEnter(WizardState state) {
         this.state = state;
-        ToolPlan plan = state.plan().get();
+        ToolPlan existing = state.plan().get();
+        ToolPlan fresh = ToolMapDefaults.planFor(state, existing);
+        boolean restoring = state.restore().get() != null;
+        ToolPlan plan = restoring
+                ? RestoreNotice.applyRestore(state, fresh)
+                : (existing != null ? existing : fresh);
         currentPlan = plan;
-        defaultPlan = defaultPlanFor(state, plan);
+        defaultPlan = fresh;
         selectedPlanIndex = plan != null && !plan.tools().isEmpty() ? 0 : -1;
         toolView.update(plan, selectedPlanIndex);
         aiButton.setDisable(aiConfig.isEmpty() || plan == null);
 
-        OutputOptions existing = state.output().get();
-        if (existing != null) {
-            outputForm.setOptions(existing);
+        OutputOptions existingOutput = state.output().get();
+        if (existingOutput != null) {
+            outputForm.setOptions(existingOutput);
         } else {
-            outputForm.setDefaults(defaultServerName(plan), defaultJavaPackage(plan),
+            outputForm.setDefaults(ToolMapDefaults.serverName(plan), ToolMapDefaults.javaPackage(plan),
                     "com.example", "", false);
         }
+        showNotice(restoring ? state.notice().get() : null);
         updateValidity();
         scheduleRender();
     }
@@ -116,6 +120,12 @@ public final class ToolMapScreen implements WizardScreen {
 
     private void buildUi() {
         root.setPadding(new Insets(10));
+        noticeLabel.setWrapText(true);
+        noticeLabel.setStyle("-fx-text-fill: #1565c0;");
+        noticeLabel.setVisible(false);
+        noticeLabel.setManaged(false);
+        BorderPane.setMargin(noticeLabel, new Insets(0, 0, 8, 0));
+        root.setTop(noticeLabel);
         SplitPane split = new SplitPane(toolView, buildCenter(), buildRight());
         split.setDividerPositions(0.33, 0.66);
         root.setCenter(split);
@@ -217,34 +227,11 @@ public final class ToolMapScreen implements WizardScreen {
         return currentPlan.tools().indexOf(target);
     }
 
-    private static ToolPlan defaultPlanFor(WizardState state, ToolPlan plan) {
-        if (plan == null) {
-            return null;
-        }
-        SchemaModel model = state.model().get();
-        if (model == null) {
-            return plan;
-        }
-        Selection selection = state.selection().get();
-        if (selection == null) {
-            selection = Selection.defaults(model);
-        }
-        try {
-            return ToolPlanner.plan(model, selection,
-                    new PlannerOptions(plan.serverName(), plan.javaPackage()));
-        } catch (RuntimeException e) {
-            return plan;
-        }
-    }
-
-    private static String defaultServerName(ToolPlan plan) {
-        return plan == null || plan.serverName() == null || plan.serverName().isBlank()
-                ? "mcp-server" : plan.serverName();
-    }
-
-    private static String defaultJavaPackage(ToolPlan plan) {
-        return plan == null || plan.javaPackage() == null || plan.javaPackage().isBlank()
-                ? "mcpserver" : plan.javaPackage();
+    private void showNotice(String message) {
+        boolean show = message != null && !message.isBlank();
+        noticeLabel.setText(show ? message : "");
+        noticeLabel.setVisible(show);
+        noticeLabel.setManaged(show);
     }
 
     private final class ToolViewListener implements ToolTableView.Listener {

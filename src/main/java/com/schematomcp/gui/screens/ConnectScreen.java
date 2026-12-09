@@ -2,15 +2,18 @@ package com.schematomcp.gui.screens;
 
 import com.schematomcp.core.CancellationToken;
 import com.schematomcp.core.LogLevel;
+import com.schematomcp.core.PlanFile;
 import com.schematomcp.db.ConnectionConfig;
 import com.schematomcp.db.ConnectionProbe;
 import com.schematomcp.db.SchemaIntrospector;
 import com.schematomcp.db.SimpleConnectionPool;
 import com.schematomcp.gui.FxProgressAdapter;
+import com.schematomcp.gui.PlanOpener;
 import com.schematomcp.gui.WizardScreen;
 import com.schematomcp.gui.WizardState;
 import com.schematomcp.model.SchemaModel;
 import com.schematomcp.plan.Selection;
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
@@ -21,10 +24,13 @@ import javafx.beans.value.ObservableBooleanValue;
 import javafx.concurrent.Task;
 import javafx.concurrent.WorkerStateEvent;
 import javafx.scene.Node;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 
 /**
  * Connect screen: collects PostgreSQL connection settings, probes the server and introspects the
- * chosen schema.
+ * chosen schema. Reopened projects are offered in a recent-projects list and by browsing for a
+ * plan file; their saved settings are applied here while the password stays empty.
  *
  * <p>A background {@link ConnectionProbe} on the shared executor validates the fields. Only a
  * successful probe for the values that are currently visible enables the Next button. Next runs
@@ -34,9 +40,12 @@ import javafx.scene.Node;
 public final class ConnectScreen implements WizardScreen {
 
     private final ConnectionForm form = new ConnectionForm();
+    private final RecentProjectsView recent = new RecentProjectsView();
     private final BooleanProperty validProperty = new SimpleBooleanProperty(false);
+    private final VBox root = new VBox(8);
 
     private WizardState state;
+    private PlanFile appliedRestore;
 
     /**
      * Creates the connect screen and loads any remembered connection details.
@@ -44,6 +53,9 @@ public final class ConnectScreen implements WizardScreen {
     public ConnectScreen() {
         form.setOnInvalidate(this::invalidate);
         form.setOnTest(this::runProbe);
+        recent.setOnOpen(this::openPlan);
+        root.getChildren().addAll(recent.content(), form.content());
+        VBox.setVgrow(form.content(), Priority.ALWAYS);
     }
 
     @Override
@@ -53,7 +65,7 @@ public final class ConnectScreen implements WizardScreen {
 
     @Override
     public Node content() {
-        return form.content();
+        return root;
     }
 
     @Override
@@ -63,10 +75,17 @@ public final class ConnectScreen implements WizardScreen {
 
     @Override
     public void onEnter(WizardState state) {
+        boolean newState = this.state != state;
         this.state = state;
-        if (state != null) {
-            form.setSchemaItems(state.schemas());
+        if (state == null) {
+            return;
         }
+        if (newState) {
+            state.restore().addListener((observable, oldValue, saved) -> onRestoreChanged(saved));
+        }
+        form.setSchemaItems(state.schemas());
+        applyRestore(state.restore().get());
+        recent.refresh(state.restore().get() != null);
     }
 
     @Override
@@ -113,6 +132,43 @@ public final class ConnectScreen implements WizardScreen {
         task.setOnCancelled(event -> token.cancel());
         task.addEventHandler(WorkerStateEvent.WORKER_STATE_CANCELLED, event -> token.cancel());
         return task;
+    }
+
+    private void openPlan(Path path) {
+        if (state == null) {
+            form.showError("Cannot open plan: the screen is not ready yet");
+            return;
+        }
+        try {
+            if (PlanOpener.open(path, state, form::showError)) {
+                applyRestore(state.restore().get());
+            }
+        } catch (RuntimeException e) {
+            form.showError("Could not open plan: " + messageOf(e));
+        }
+    }
+
+    private void onRestoreChanged(PlanFile saved) {
+        if (saved == null) {
+            appliedRestore = null;
+            recent.clearRestore();
+            form.clearResult();
+            recent.refresh(false);
+        } else {
+            applyRestore(saved);
+        }
+    }
+
+    private void applyRestore(PlanFile saved) {
+        if (saved == null || saved == appliedRestore) {
+            return;
+        }
+        appliedRestore = saved;
+        form.applyRestore(saved);
+        String serverName = saved.plan() == null ? null : saved.plan().serverName();
+        recent.showRestore("Reopened " + Objects.toString(serverName, "project")
+                + ": enter the password to reconnect");
+        recent.refresh(true);
     }
 
     private void runProbe() {
