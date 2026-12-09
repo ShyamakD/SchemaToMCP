@@ -203,6 +203,8 @@ public final class CodeGenerator {
                 Template.render(load("JsonRpc.java.tmpl"), packageModel(options))));
         files.add(new RenderedFile(javaPath(options.javaPackage(), "protocol", "McpDispatcher.java"),
                 Template.render(load("McpDispatcher.java.tmpl"), dispatcherModel(plan, options))));
+        files.add(new RenderedFile(javaPath(options.javaPackage(), "transport", "ServerLimits.java"),
+                Template.render(load("ServerLimits.java.tmpl"), packageModel(options))));
         files.add(new RenderedFile(javaPath(options.javaPackage(), "transport", "StdioTransport.java"),
                 Template.render(load("StdioTransport.java.tmpl"), packageModel(options))));
         files.add(new RenderedFile(javaPath(options.javaPackage(), "transport", "HttpTransport.java"),

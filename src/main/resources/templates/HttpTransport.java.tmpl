@@ -6,7 +6,9 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import {{javaPackage}}.db.Database;
+import {{javaPackage}}.protocol.JsonRpc;
 import {{javaPackage}}.protocol.McpDispatcher;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -15,6 +17,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 
 public final class HttpTransport {
     private static final Set<String> SUPPORTED_VERSIONS = Set.of("2025-06-18", "2025-11-25", "2026-07-28");
@@ -24,14 +27,19 @@ public final class HttpTransport {
     private final ObjectMapper mapper;
     private final String host;
     private final int port;
+    private final ServerLimits limits;
+    private final Semaphore permits;
     private HttpServer server;
 
-    public HttpTransport(McpDispatcher dispatcher, Database database, ObjectMapper mapper, String host, int port) {
+    public HttpTransport(McpDispatcher dispatcher, Database database, ObjectMapper mapper,
+                         String host, int port, ServerLimits limits) {
         this.dispatcher = dispatcher;
         this.database = database;
         this.mapper = mapper;
         this.host = host;
         this.port = port;
+        this.limits = limits;
+        this.permits = new Semaphore(limits.maxConcurrent());
     }
 
     public void start() throws IOException {
@@ -69,6 +77,7 @@ public final class HttpTransport {
     }
 
     private void handleMcp(HttpExchange exchange) throws IOException {
+        boolean acquired = false;
         try {
             String method = exchange.getRequestMethod();
             if ("GET".equalsIgnoreCase(method)) {
@@ -79,18 +88,36 @@ public final class HttpTransport {
                 sendEmpty(exchange, 405);
                 return;
             }
-            if (!isOriginAllowed(exchange.getRequestHeaders())) {
+            Headers headers = exchange.getRequestHeaders();
+            if (!isAuthorized(headers)) {
+                exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
+                sendJson(exchange, 401, jsonRpcError(-32001, "Unauthorized"));
+                return;
+            }
+            if (!isOriginAllowed(headers)) {
                 sendJson(exchange, 403, error("Forbidden origin"));
                 return;
             }
-            String version = exchange.getRequestHeaders().getFirst("MCP-Protocol-Version");
+            String version = headers.getFirst("MCP-Protocol-Version");
             if (version != null && !version.isBlank() && !SUPPORTED_VERSIONS.contains(version)) {
                 sendJson(exchange, 400, error("Unsupported MCP-Protocol-Version"));
                 return;
             }
-            String body;
-            try (InputStream in = exchange.getRequestBody()) {
-                body = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            if (!permits.tryAcquire()) {
+                exchange.getResponseHeaders().set("Retry-After", "1");
+                sendJson(exchange, 503, jsonRpcError(-32002, "Server busy"));
+                return;
+            }
+            acquired = true;
+            long contentLength = contentLength(headers);
+            if (contentLength > limits.maxBodyBytes()) {
+                sendJson(exchange, 413, jsonRpcError(-32600, "Request too large"));
+                return;
+            }
+            String body = readBody(exchange);
+            if (body == null) {
+                sendJson(exchange, 413, jsonRpcError(-32600, "Request too large"));
+                return;
             }
             String response = dispatcher.handle(body);
             if (response == null) {
@@ -101,8 +128,49 @@ public final class HttpTransport {
         } catch (Exception e) {
             sendJson(exchange, 500, error("Internal server error"));
         } finally {
+            if (acquired) {
+                permits.release();
+            }
             exchange.close();
         }
+    }
+
+    private boolean isAuthorized(Headers headers) {
+        return limits.isAuthorized(headers.getFirst("Authorization"));
+    }
+
+    private static long contentLength(Headers headers) {
+        String raw = headers.getFirst("Content-Length");
+        if (raw == null || raw.isBlank()) {
+            return -1;
+        }
+        try {
+            long value = Long.parseLong(raw.trim());
+            return value >= 0 ? value : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** Reads at most limit+1 bytes so an oversized body is detected without buffering it all. */
+    private String readBody(HttpExchange exchange) throws IOException {
+        long limit = limits.maxBodyBytes();
+        ByteArrayOutputStream collected = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        long consumed = 0;
+        try (InputStream in = exchange.getRequestBody()) {
+            while (consumed <= limit) {
+                long allowance = limit - consumed;
+                int maxRead = allowance >= chunk.length ? chunk.length : (int) allowance + 1;
+                int read = in.read(chunk, 0, maxRead);
+                if (read < 0) {
+                    break;
+                }
+                collected.write(chunk, 0, read);
+                consumed += read;
+            }
+        }
+        return consumed > limit ? null : collected.toString(StandardCharsets.UTF_8);
     }
 
     private boolean isOriginAllowed(Headers headers) {
@@ -119,6 +187,10 @@ public final class HttpTransport {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    private ObjectNode jsonRpcError(int code, String message) {
+        return JsonRpc.error(mapper, null, code, message);
     }
 
     private ObjectNode error(String message) {

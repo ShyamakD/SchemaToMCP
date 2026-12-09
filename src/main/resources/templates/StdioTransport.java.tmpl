@@ -1,35 +1,45 @@
 package {{javaPackage}}.transport;
 
 import {{javaPackage}}.protocol.McpDispatcher;
-import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 public final class StdioTransport {
-    private final McpDispatcher dispatcher;
-    private final Object writeLock = new Object();
+    private static final String TOO_LARGE = "{\"jsonrpc\":\"2.0\",\"id\":null,"
+            + "\"error\":{\"code\":-32600,\"message\":\"Request too large\"}}";
 
-    public StdioTransport(McpDispatcher dispatcher) {
+    private final McpDispatcher dispatcher;
+    private final ServerLimits limits;
+    private final Object writeLock = new Object();
+    private int pendingChar = -1;
+
+    public StdioTransport(McpDispatcher dispatcher, ServerLimits limits) {
         this.dispatcher = dispatcher;
+        this.limits = limits;
     }
 
     public void run() throws Exception {
         ExecutorService executor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().factory());
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        try (Reader reader = new InputStreamReader(System.in, StandardCharsets.UTF_8);
              BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8))) {
             try {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (line.isBlank()) {
+                InputLine line;
+                while ((line = readLine(reader)) != null) {
+                    if (line.tooLong()) {
+                        writeLine(writer, TOO_LARGE);
                         continue;
                     }
-                    final String payload = line;
+                    String payload = line.text();
+                    if (payload.isBlank()) {
+                        continue;
+                    }
                     executor.submit(() -> {
                         String response = dispatcher.handle(payload);
                         if (response != null) {
@@ -45,6 +55,48 @@ public final class StdioTransport {
         }
     }
 
+    /**
+     * Reads one line without ever buffering more than the configured limit. Once the line is too
+     * long, the remaining characters are discarded until its terminator is reached.
+     */
+    private InputLine readLine(Reader reader) throws IOException {
+        StringBuilder text = new StringBuilder();
+        boolean tooLong = false;
+        while (true) {
+            int c = nextChar(reader);
+            if (c == -1) {
+                return text.length() == 0 && !tooLong ? null : new InputLine(text.toString(), tooLong);
+            }
+            if (c == '\n') {
+                return new InputLine(text.toString(), tooLong);
+            }
+            if (c == '\r') {
+                int following = nextChar(reader);
+                if (following != '\n' && following != -1) {
+                    pendingChar = following;
+                }
+                return new InputLine(text.toString(), tooLong);
+            }
+            if (!tooLong) {
+                if (text.length() < limits.maxBodyBytes()) {
+                    text.append((char) c);
+                } else {
+                    tooLong = true;
+                    text.setLength(0);
+                }
+            }
+        }
+    }
+
+    private int nextChar(Reader reader) throws IOException {
+        int c = pendingChar;
+        if (c != -1) {
+            pendingChar = -1;
+            return c;
+        }
+        return reader.read();
+    }
+
     private void writeLine(BufferedWriter writer, String response) {
         synchronized (writeLock) {
             try {
@@ -56,5 +108,8 @@ public final class StdioTransport {
                 System.err.println("Failed to write stdio response: " + e.getMessage());
             }
         }
+    }
+
+    private record InputLine(String text, boolean tooLong) {
     }
 }

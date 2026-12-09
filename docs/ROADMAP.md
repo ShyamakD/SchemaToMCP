@@ -4,9 +4,6 @@ Work that is planned but not started. Items are in the order they are expected t
 
 ## Next
 
-### M7: Test screen
-Run the generated server from the GUI and call its tools: process control, an MCP client over HTTP, a form built from each tool's `inputSchema`, and a raw JSON-RPC request/response view. The server is stopped when the window closes.
-
 ### Small GUI fixes
 - Clear message when the output folder is not empty (today: "I/O error: <path>").
 - Overwrite guard: only allow a folder that is empty or already holds `.schematomcp/manifest.json`.
@@ -15,7 +12,9 @@ Run the generated server from the GUI and call its tools: process control, an MC
 
 ## Planned features
 
-### Schema drift detection (`--check`)
+Done so far: optional HTTP bearer-token authentication and request size/concurrency limits in the generated server. Still open below; the remaining gap in the limits work is a test for the concurrent-request cap (HTTP 503).
+
+### 1. Schema drift detection (`--check`)
 Answers "has the database changed since this server was generated?".
 
 - `schema-to-mcp --cli --check --url <jdbc-url> --out <generated dir>` loads `.schematomcp/plan.json`, re-introspects the live database and compares the two. It writes nothing.
@@ -25,7 +24,7 @@ Answers "has the database changed since this server was generated?".
 - Later: a "Check drift" action in the GUI, and a way to carry plan edits (renames, descriptions) across a regeneration.
 - Tests: integration test that drops and adds a column, then checks the report and exit code.
 
-### Tenant isolation
+### 2. Tenant isolation
 For databases where several tenants share tables.
 
 - One tenant column is named at generation time (`--tenant-column tenant_id`).
@@ -33,7 +32,7 @@ For databases where several tenants share tables.
 - Tables without the column are left out of the tools by default. A table can be marked shared in the plan.
 - A missing tenant id returns an error and runs no query.
 - Second layer: the generator also writes `rls.sql` (row-level security policies) and the server sets `app.tenant_id` per transaction, so Postgres enforces the boundary even if the application layer is wrong.
-- Documented limit: the HTTP transport has no authentication, so the header is only as trustworthy as the gateway in front of it that sets it.
+- Builds on the HTTP bearer token: the tenant should come from the authenticated token (one token per tenant), not from a header anyone can set.
 - Tests: two tenants' rows (tenant A never sees B), missing tenant id, `rls.sql` applies cleanly.
 
 ### Measured comparison

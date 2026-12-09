@@ -78,6 +78,7 @@ class CodeGeneratorTest {
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "protocol", "McpDispatcher.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "transport", "StdioTransport.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "transport", "HttpTransport.java"),
+                Path.of("src", "main", "java", "com", "example", "shopmcp", "transport", "ServerLimits.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "db", "Database.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "core", "Tool.java"),
                 Path.of("src", "main", "java", "com", "example", "shopmcp", "core", "ToolSupport.java"),

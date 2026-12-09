@@ -100,10 +100,16 @@ public final class GeneratedServerHarness implements AutoCloseable {
     public ToolPlan plan() { return plan; }
 
     /** Starts HTTP mode on a free port, waiting up to 15 s for a 200 from {@code /health}. */
-    public RunningHttp startHttp() throws Exception {
+    public RunningHttp startHttp() throws Exception { return startHttp(Map.of()); }
+
+    /**
+     * Starts HTTP mode on a free port with extra environment variables for the child process,
+     * waiting up to 15 s for a 200 from {@code /health}.
+     */
+    public RunningHttp startHttp(Map<String, String> extraEnvironment) throws Exception {
         int port;
         try (ServerSocket socket = new ServerSocket(0)) { port = socket.getLocalPort(); }
-        Process process = launch(true, port);
+        Process process = launch(true, port, extraEnvironment);
         RunningHttp running = new RunningHttp(process, port);
         long deadline = System.nanoTime() + HEALTH_TIMEOUT.toNanos();
         while (System.nanoTime() < deadline) {
@@ -125,6 +131,11 @@ public final class GeneratedServerHarness implements AutoCloseable {
     }
 
     private Process launch(boolean http, int port) throws IOException {
+        return launch(http, port, Map.of());
+    }
+
+    private Process launch(boolean http, int port, Map<String, String> extraEnvironment)
+            throws IOException {
         String classpath = root.resolve("target").resolve("classes") + File.pathSeparator
                 + System.getProperty("java.class.path", "");
         List<String> command = new ArrayList<>(List.of(
@@ -135,6 +146,7 @@ public final class GeneratedServerHarness implements AutoCloseable {
         builder.environment().put("DB_URL", dbUrl);
         builder.environment().put("DB_USER", dbUser);
         builder.environment().put("DB_PASSWORD", dbPassword);
+        builder.environment().putAll(extraEnvironment);
         if (http) {
             builder.redirectErrorStream(true);
             builder.redirectOutput(ProcessBuilder.Redirect.appendTo(

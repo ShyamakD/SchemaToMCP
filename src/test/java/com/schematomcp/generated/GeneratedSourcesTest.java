@@ -49,6 +49,7 @@ class GeneratedSourcesTest {
             "src/main/java/" + PACKAGE_PATH + "/protocol/McpDispatcher.java",
             "src/main/java/" + PACKAGE_PATH + "/transport/StdioTransport.java",
             "src/main/java/" + PACKAGE_PATH + "/transport/HttpTransport.java",
+            "src/main/java/" + PACKAGE_PATH + "/transport/ServerLimits.java",
             "src/main/java/" + PACKAGE_PATH + "/db/Database.java",
             "src/main/java/" + PACKAGE_PATH + "/core/Tool.java",
             "src/main/java/" + PACKAGE_PATH + "/core/ToolSupport.java",

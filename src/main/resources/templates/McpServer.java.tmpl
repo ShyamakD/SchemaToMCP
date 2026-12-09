@@ -5,6 +5,7 @@ import {{javaPackage}}.db.Database;
 import {{javaPackage}}.protocol.McpDispatcher;
 import {{javaPackage}}.tools.ToolRegistry;
 import {{javaPackage}}.transport.HttpTransport;
+import {{javaPackage}}.transport.ServerLimits;
 import {{javaPackage}}.transport.StdioTransport;
 import java.util.HashMap;
 import java.util.Map;
@@ -18,17 +19,25 @@ public final class McpServer {
         boolean http = options.containsKey("http");
         String host = options.getOrDefault("host", envOrDefault("MCP_HTTP_HOST", "127.0.0.1"));
         int port = Integer.parseInt(options.getOrDefault("port", envOrDefault("MCP_HTTP_PORT", "8080")));
+        ServerLimits limits = ServerLimits.fromEnv();
+        if (http && !ServerLimits.isLoopback(host) && !limits.authRequired()) {
+            System.err.println("Refusing to listen on " + host
+                    + " without MCP_AUTH_TOKEN. Set MCP_AUTH_TOKEN or bind to 127.0.0.1.");
+            System.exit(2);
+            return;
+        }
 
         ObjectMapper mapper = new ObjectMapper();
         try (Database database = new Database()) {
             ToolRegistry registry = ToolRegistry.createDefault(database, mapper);
             McpDispatcher dispatcher = new McpDispatcher(mapper, registry);
             if (http) {
-                HttpTransport transport = new HttpTransport(dispatcher, database, mapper, host, port);
+                HttpTransport transport = new HttpTransport(dispatcher, database, mapper, host, port,
+                        limits);
                 transport.start();
                 Thread.currentThread().join();
             } else {
-                new StdioTransport(dispatcher).run();
+                new StdioTransport(dispatcher, limits).run();
             }
         }
     }

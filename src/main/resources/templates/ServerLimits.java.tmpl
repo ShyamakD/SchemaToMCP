@@ -1,0 +1,98 @@
+package {{javaPackage}}.transport;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
+/** Limits and optional bearer-token authentication shared by the generated transports. */
+public record ServerLimits(String authToken, long maxBodyBytes, int maxConcurrent) {
+    public static final long DEFAULT_MAX_BODY_BYTES = 1_048_576L;
+    public static final int DEFAULT_MAX_CONCURRENT = 32;
+
+    private static final String BEARER_PREFIX = "Bearer ";
+
+    public ServerLimits {
+        authToken = authToken == null || authToken.isBlank() ? null : authToken;
+        maxBodyBytes = maxBodyBytes > 0 ? maxBodyBytes : DEFAULT_MAX_BODY_BYTES;
+        maxConcurrent = maxConcurrent > 0 ? maxConcurrent : DEFAULT_MAX_CONCURRENT;
+    }
+
+    /** Never prints the token, so a logged instance cannot leak it. */
+    @Override
+    public String toString() {
+        return "ServerLimits[auth=" + (authToken == null ? "off" : "on")
+                + ", maxBodyBytes=" + maxBodyBytes + ", maxConcurrent=" + maxConcurrent + "]";
+    }
+
+    public static ServerLimits fromEnv() {
+        return of(System.getenv("MCP_AUTH_TOKEN"),
+                parseLong(System.getenv("MCP_MAX_BODY_BYTES")),
+                parseInt(System.getenv("MCP_MAX_CONCURRENT")));
+    }
+
+    public static ServerLimits of(String authToken, long maxBodyBytes, int maxConcurrent) {
+        return new ServerLimits(authToken, maxBodyBytes, maxConcurrent);
+    }
+
+    public boolean authRequired() {
+        return authToken != null;
+    }
+
+    public boolean isAuthorized(String authorizationHeader) {
+        if (!authRequired()) {
+            return true;
+        }
+        if (authorizationHeader == null
+                || !authorizationHeader.regionMatches(true, 0, BEARER_PREFIX, 0,
+                        BEARER_PREFIX.length())) {
+            return false;
+        }
+        return constantTimeEquals(authToken, authorizationHeader.substring(BEARER_PREFIX.length()));
+    }
+
+    public static boolean isLoopback(String host) {
+        if (host == null) {
+            return false;
+        }
+        String value = host.trim();
+        return "127.0.0.1".equalsIgnoreCase(value)
+                || "localhost".equalsIgnoreCase(value)
+                || "::1".equals(value)
+                || "[::1]".equalsIgnoreCase(value);
+    }
+
+    private static boolean constantTimeEquals(String expected, String presented) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] expectedHash = digest.digest(expected.getBytes(StandardCharsets.UTF_8));
+            byte[] presentedHash = digest.digest(presented.getBytes(StandardCharsets.UTF_8));
+            return MessageDigest.isEqual(expectedHash, presentedHash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
+    }
+
+    private static long parseLong(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_MAX_BODY_BYTES;
+        }
+        try {
+            long value = Long.parseLong(raw.trim());
+            return value > 0 ? value : DEFAULT_MAX_BODY_BYTES;
+        } catch (NumberFormatException e) {
+            return DEFAULT_MAX_BODY_BYTES;
+        }
+    }
+
+    private static int parseInt(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_MAX_CONCURRENT;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value > 0 ? value : DEFAULT_MAX_CONCURRENT;
+        } catch (NumberFormatException e) {
+            return DEFAULT_MAX_CONCURRENT;
+        }
+    }
+}
