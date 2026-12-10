@@ -78,12 +78,14 @@ public final class PlanRestorer {
             }
             matchedIndices.add(savedIndex);
             ToolDef previous = savedTools.get(savedIndex);
-            tools.add(new ToolDef(previous.name(), previous.title(), previous.description(),
+            String description = generatedFromSameTemplate(previous.description(), tool.description())
+                    ? tool.description() : previous.description();
+            tools.add(new ToolDef(previous.name(), previous.title(), description,
                     tool.kind(), tool.table(), tool.relatedTable(), tool.params(), tool.outputColumns(),
                     tool.sql(), tool.returnsSingleRow(), previous.enabled()));
             if (!Objects.equals(tool.name(), previous.name())
                     || !Objects.equals(tool.title(), previous.title())
-                    || !Objects.equals(tool.description(), previous.description())
+                    || !Objects.equals(tool.description(), description)
                     || tool.enabled() != previous.enabled()) {
                 edits++;
             }
@@ -100,6 +102,24 @@ public final class PlanRestorer {
         ToolPlan plan = new ToolPlan(identity(saved.serverName(), fresh.serverName()),
                 identity(saved.javaPackage(), fresh.javaPackage()), tools, fresh.warnings());
         return new Restored(plan, edits, missing, added);
+    }
+
+    /**
+     * Whether a saved description is the planner's own text, differing from the fresh one only in
+     * the listed columns. Such descriptions are refreshed so they never name dropped columns;
+     * descriptions the user rewrote are kept.
+     */
+    static boolean generatedFromSameTemplate(String saved, String fresh) {
+        if (saved == null || fresh == null || !saved.contains(COLUMN_LIST_PREFIX)) {
+            return false;
+        }
+        return withoutColumnList(saved).equals(withoutColumnList(fresh));
+    }
+
+    private static final String COLUMN_LIST_PREFIX = "Returns all exposed columns: ";
+
+    private static String withoutColumnList(String description) {
+        return description.replaceAll("Returns all exposed columns: [^.]*\\.", "");
     }
 
     private static String identity(String saved, String fresh) {

@@ -46,13 +46,19 @@ public final class TextProgressListener implements ProgressListener {
     public synchronized void stageStarted(Stage stage, int totalUnits) {
         totals.put(stage, totalUnits);
         completed.put(stage, 0);
-        err.println("[" + stage + "] started (" + describeUnits(totalUnits) + ")");
+        err.println("[" + stage + "] started"
+                + (totalUnits > 0 ? " (" + describeUnits(totalUnits) + ")" : ""));
     }
 
     @Override
     public synchronized void unitCompleted(Stage stage, String unitName) {
         int done = completed.merge(stage, 1, Integer::sum);
         int total = totals.getOrDefault(stage, 0);
+        if (total <= 0) {
+            // Unknown total: show a running count instead of a misleading "n/0 ... 0%".
+            err.println("[" + stage + "] " + done + " " + unitName);
+            return;
+        }
         err.println("[" + stage + "] " + done + "/" + total + " " + unitName + " "
                 + bar(done, total));
     }

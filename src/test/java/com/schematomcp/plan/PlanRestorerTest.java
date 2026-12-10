@@ -9,6 +9,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests for {@link PlanRestorer}, which merges saved tool edits into a freshly planned tool set.
@@ -155,6 +157,19 @@ class PlanRestorerTest {
     private static ToolPlan shopPlan() {
         SchemaModel model = ShopFixture.model();
         return ToolPlanner.plan(model, Selection.defaults(model), OPTIONS);
+    }
+
+    @Test
+    void refreshesGeneratedDescriptionWhenColumnsChangeButKeepsUserText() {
+        String old = "Get one coupon by its id. Returns all exposed columns: id, code, valid_until."
+                + " Returns an error if no row matches.";
+        String fresh = "Get one coupon by its id. Returns all exposed columns: id, code."
+                + " Returns an error if no row matches.";
+        assertTrue(PlanRestorer.generatedFromSameTemplate(old, fresh));
+        assertFalse(PlanRestorer.generatedFromSameTemplate("My own words.", fresh));
+        assertFalse(PlanRestorer.generatedFromSameTemplate(
+                "Find a coupon. Returns all exposed columns: id, code, valid_until.", fresh));
+        assertFalse(PlanRestorer.generatedFromSameTemplate(null, fresh));
     }
 
     private static ToolDef withTable(ToolDef tool, String table, String name) {

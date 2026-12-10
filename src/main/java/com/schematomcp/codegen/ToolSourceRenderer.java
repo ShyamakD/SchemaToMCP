@@ -28,11 +28,24 @@ final class ToolSourceRenderer {
         List<RenderedFile> files = new ArrayList<>();
         for (Map.Entry<String, List<ToolDef>> entry : byTable.entrySet()) {
             String table = entry.getKey();
-            String className = NamingStrategy.pascalCase(NamingStrategy.singularize(table)) + "Tools";
+            String className = toolsClassName(table);
             files.add(new RenderedFile(toolsPath(options.javaPackage(), className + ".java"),
                     renderClass(options.javaPackage(), table, className, entry.getValue(), model)));
         }
         return files;
+    }
+
+    /**
+     * Class name holding a table's tools, e.g. {@code returns -> ReturnTools}. The keyword guard of
+     * {@link NamingStrategy#pascalCase(String)} is dropped because the suffix already makes the
+     * name a valid, non-reserved identifier.
+     */
+    static String toolsClassName(String table) {
+        String base = NamingStrategy.pascalCase(NamingStrategy.singularize(table));
+        while (base.startsWith("_")) {
+            base = base.substring(1);
+        }
+        return base + "Tools";
     }
 
     static Map<String, Object> registryModel(ToolPlan plan, OutputOptions options) {
@@ -44,7 +57,7 @@ final class ToolSourceRenderer {
         }
         List<Map<String, Object>> classes = new ArrayList<>();
         for (String table : byTable.keySet()) {
-            String className = NamingStrategy.pascalCase(NamingStrategy.singularize(table)) + "Tools";
+            String className = toolsClassName(table);
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("className", className);
             item.put("varName", lowerFirst(className));
