@@ -9,6 +9,7 @@ import java.util.*;
 import java.util.regex.*;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ArchitectureTest {
@@ -94,16 +95,45 @@ class ArchitectureTest {
         assertTrue(offenders.isEmpty(), "public top-level types without Javadoc: " + offenders);
     }
 
-    private static boolean hasJavadocAbove(List<String> lines, int declaration) {
+    static boolean hasJavadocAbove(List<String> lines, int declaration) {
         int i = declaration - 1;
         while (i >= 0 && lines.get(i).strip().startsWith("@")) i--;
         if (i < 0 || !lines.get(i).strip().endsWith("*/")) return false;
+        int end = i;
         while (i >= 0) {
             String line = lines.get(i);
             if (line.contains("/**")) return true;
-            if (i < declaration - 1 && line.contains("*/")) return false;
+            if (i < end && line.contains("*/")) return false;
             i--;
         }
         return false;
+    }
+
+    @Test
+    void hasJavadocAboveRecognizesJavadocThroughAnnotations() {
+        assertTrue(hasJavadocAbove(List.of(
+                "/** Docs. */",
+                "public record A(int x) {}"), 1), "Javadoc directly above");
+        assertTrue(hasJavadocAbove(List.of(
+                "/**",
+                " * Docs.",
+                " */",
+                "@JsonInclude(JsonInclude.Include.NON_NULL)",
+                "public record A(int x) {}"), 4), "Javadoc + one annotation");
+        assertTrue(hasJavadocAbove(List.of(
+                "/**",
+                " * Docs.",
+                " */",
+                "@Deprecated",
+                "@JsonInclude(JsonInclude.Include.NON_NULL)",
+                "public record A(int x) {}"), 5), "Javadoc + two annotations");
+        assertFalse(hasJavadocAbove(List.of(
+                "// Docs.",
+                "public record A(int x) {}"), 1), "plain // comment is not Javadoc");
+        assertFalse(hasJavadocAbove(List.of(
+                "/*",
+                " * Not Javadoc.",
+                " */",
+                "public record A(int x) {}"), 3), "block comment is not Javadoc");
     }
 }

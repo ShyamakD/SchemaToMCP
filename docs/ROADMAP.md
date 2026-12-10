@@ -12,19 +12,13 @@ Work that is planned but not started. Items are in the order they are expected t
 
 ## Planned features
 
-Done so far: optional HTTP bearer-token authentication and request size/concurrency limits in the generated server. Still open below; the remaining gap in the limits work is a test for the concurrent-request cap (HTTP 503).
+Done so far: optional HTTP bearer-token authentication and request size/concurrency limits in the generated server; schema drift detection (`--check`, `--sync`, `--watch`) with a saved `.schematomcp/schema.json` snapshot and tool edits carried over by restore. Still open below; the remaining gap in the limits work is a test for the concurrent-request cap (HTTP 503).
 
-### 1. Schema drift detection (`--check`)
-Answers "has the database changed since this server was generated?".
+Open for schema drift:
+- Restarting a generated server after a sync: the GUI Test screen now restarts a server it started automatically; servers started outside the app still need a manual restart.
+- A runtime guard in the generated server that disables broken tools and sends `notifications/tools/list_changed`.
 
-- `schema-to-mcp --cli --check --url <jdbc-url> --out <generated dir>` loads `.schematomcp/plan.json`, re-introspects the live database and compares the two. It writes nothing.
-- **Breaking drift:** a table, column or column type used by a tool is gone or changed.
-- **Additive drift:** tables or columns that no tool covers yet.
-- Prints a readable report and exits with a new code, 6, when any drift is found, so it can run in CI.
-- Later: a "Check drift" action in the GUI, and a way to carry plan edits (renames, descriptions) across a regeneration.
-- Tests: integration test that drops and adds a column, then checks the report and exit code.
-
-### 2. Tenant isolation
+### 1. Tenant isolation
 For databases where several tenants share tables.
 
 - One tenant column is named at generation time (`--tenant-column tenant_id`).

@@ -1,6 +1,8 @@
 package com.schematomcp.gui;
 
 import com.schematomcp.core.PlanFile;
+import com.schematomcp.gui.live.LiveSchemaMonitor;
+import com.schematomcp.gui.projects.ProjectsHome;
 import com.schematomcp.gui.screens.GenerateScreen;
 import com.schematomcp.gui.screens.SchemaMapScreen;
 import com.schematomcp.gui.screens.TestScreen;
@@ -67,6 +69,9 @@ public final class MainWindow {
     private final Button nextButton = new Button("Next");
     private final StepBar stepBar;
     private final TestScreen testScreen = new TestScreen();
+    private final ProjectsHome projectsHome;
+    private final LiveSchemaMonitor liveMonitor;
+    private final Button projectsButton = new Button("Projects");
 
     private int currentIndex;
     private Task<Void> runningTask;
@@ -89,6 +94,9 @@ public final class MainWindow {
             titles.add(screen.title());
         }
         this.stepBar = new StepBar(titles);
+        this.projectsHome = new ProjectsHome(executor, this::startNewProject,
+                this::openPlanPath, () -> runningTask != null);
+        this.liveMonitor = new LiveSchemaMonitor(state);
         this.state.requestedTask().addListener((observable, oldTask, task) -> {
             if (task != null) {
                 state.requestedTask().set(null);
@@ -98,9 +106,10 @@ public final class MainWindow {
             }
         });
 
+        stage.setOnShown(event -> liveMonitor.start());
         buildUi();
-        showScreen(0);
         stage.setOnCloseRequest(event -> {
+            liveMonitor.stop();
             testScreen.shutdown();
             executor.shutdownNow();
         });
@@ -163,6 +172,10 @@ public final class MainWindow {
         if (css != null) {
             scene.getStylesheets().add(css.toExternalForm());
         }
+        var projectsCss = MainWindow.class.getResource("/css/projects.css");
+        if (projectsCss != null) {
+            scene.getStylesheets().add(projectsCss.toExternalForm());
+        }
         stage.setScene(scene);
         if (stage.getWidth() < 1280) {
             stage.setWidth(1280);
@@ -170,6 +183,7 @@ public final class MainWindow {
         if (stage.getHeight() < 800) {
             stage.setHeight(800);
         }
+        showHome();
         stage.show();
     }
 
@@ -181,9 +195,16 @@ public final class MainWindow {
         Label brand = new Label("SchemaToMCP");
         brand.getStyleClass().add("brand");
 
+        projectsButton.getStyleClass().add("ghost");
+        projectsButton.setOnAction(event -> {
+            if (runningTask == null) {
+                showHome();
+            }
+        });
+
         Region space = new Region();
         HBox.setHgrow(space, Priority.ALWAYS);
-        HBox header = new HBox(10, mark, brand, space, stepBar);
+        HBox header = new HBox(10, mark, brand, projectsButton, space, stepBar);
         header.getStyleClass().add("top-box");
         header.setAlignment(Pos.CENTER_LEFT);
         header.setPadding(new Insets(14, 24, 14, 24));
@@ -192,6 +213,12 @@ public final class MainWindow {
     }
 
     private MenuBar buildMenuBar() {
+        MenuItem projects = new MenuItem("Projects");
+        projects.setOnAction(event -> {
+            if (runningTask == null) {
+                showHome();
+            }
+        });
         MenuItem openPlan = new MenuItem("Open plan...");
         openPlan.setOnAction(event -> openPlanWithChooser());
         Menu openRecent = new Menu("Open recent");
@@ -200,11 +227,12 @@ public final class MainWindow {
         savePlanItem.setOnAction(event -> savePlan());
         MenuItem exit = new MenuItem("Exit");
         exit.setOnAction(event -> {
+            liveMonitor.stop();
             testScreen.shutdown();
             executor.shutdownNow();
             stage.close();
         });
-        Menu file = new Menu("File", null, openPlan, openRecent, savePlanItem, exit);
+        Menu file = new Menu("File", null, projects, openPlan, openRecent, savePlanItem, exit);
         file.setOnShowing(event -> RecentPlansMenu.populate(openRecent, this::openPlanPath));
 
         MenuItem about = new MenuItem("About");
@@ -287,7 +315,7 @@ public final class MainWindow {
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox bar = new HBox(10, statusLabel, progressBar, spacer,
+        HBox bar = new HBox(10, statusLabel, liveMonitor.statusNode(), progressBar, spacer,
                 cancelButton, backButton, nextButton);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.setPadding(new Insets(10, 16, 10, 16));
@@ -310,7 +338,40 @@ public final class MainWindow {
         return bottom;
     }
 
+    private void startNewProject() {
+        if (runningTask != null) {
+            return;
+        }
+        PlanOpener.resetForNewProject(state);
+        showScreen(0);
+    }
+
+    private void showHome() {
+        if (runningTask != null) {
+            return;
+        }
+        clearError();
+        statusLabel.textProperty().unbind();
+        statusLabel.setText("Ready");
+        Node content = projectsHome.content();
+        root.setCenter(content);
+        BorderPane.setMargin(content, Insets.EMPTY);
+        setWizardChromeVisible(false);
+        projectsHome.refresh();
+    }
+
+    private void setWizardChromeVisible(boolean visible) {
+        stepBar.setVisible(visible);
+        stepBar.setManaged(visible);
+        backButton.setVisible(visible);
+        backButton.setManaged(visible);
+        nextButton.setVisible(visible);
+        nextButton.setManaged(visible);
+        nextButton.setDefaultButton(visible);
+    }
+
     private void showScreen(int index) {
+        setWizardChromeVisible(true);
         currentIndex = Math.max(0, Math.min(index, screens.size() - 1));
         WizardScreen screen = screens.get(currentIndex);
         heading.setText(switch (currentIndex) {

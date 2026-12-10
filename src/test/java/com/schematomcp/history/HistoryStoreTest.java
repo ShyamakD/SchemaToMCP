@@ -23,7 +23,7 @@ class HistoryStoreTest {
     private static HistoryEntry entry(String name, String outputDir, int toolCount, int minutesAfterBase) {
         return new HistoryEntry(name, outputDir, outputDir + "/.schematomcp/plan.json",
                 "jdbc:postgresql://localhost:5432/shop", "public", "shop", toolCount,
-                Instant.parse(BASE_TIME).plusSeconds(minutesAfterBase * 60L).toString());
+                Instant.parse(BASE_TIME).plusSeconds(minutesAfterBase * 60L).toString(), null);
     }
 
     @Test
@@ -36,7 +36,7 @@ class HistoryStoreTest {
         String outputDir = tempDir.resolve("shop").toString();
         HistoryEntry original = new HistoryEntry("shop-mcp", outputDir, outputDir + "/.schematomcp/plan.json",
                 "jdbc:postgresql://localhost:5432/shop?sslmode=disable", "public", "shop", 9,
-                "2026-01-01T00:00:00Z");
+                "2026-01-01T00:00:00Z", null);
         store().record(original);
 
         assertThat(store().load()).containsExactly(original);
@@ -140,11 +140,74 @@ class HistoryStoreTest {
     @Test
     void defaultStoreHonoursHomeProperty() {
         Path home = tempDir.resolve("custom-home");
+        String previous = System.getProperty("schematomcp.home");
         try {
             System.setProperty("schematomcp.home", home.toString());
             assertThat(HistoryStore.defaultStore().file()).isEqualTo(home.resolve("history.json"));
         } finally {
-            System.clearProperty("schematomcp.home");
+            if (previous == null) System.clearProperty("schematomcp.home");
+            else System.setProperty("schematomcp.home", previous);
         }
+    }
+
+    @Test
+    void historyWithoutDisplayNameStillLoads() throws Exception {
+        HistoryStore store = store();
+        Files.createDirectories(store.file().getParent());
+        Files.writeString(store.file(), """
+                {"version":1,"entries":[{"name":"legacy","outputDir":"/tmp/legacy",
+                "planPath":"/tmp/legacy/.schematomcp/plan.json",
+                "jdbcUrl":"jdbc:postgresql://localhost:5432/shop","schema":"public",
+                "user":"shop","toolCount":2,"generatedAt":"2026-01-01T00:00:00Z"}]}
+                """);
+
+        List<HistoryEntry> loaded = store.load();
+        assertThat(loaded).hasSize(1);
+        assertThat(loaded.get(0).displayName()).isNull();
+        assertThat(loaded.get(0).label()).isEqualTo("legacy");
+    }
+
+    @Test
+    void renameKeepsDisplayNameAcrossRegeneration() throws Exception {
+        HistoryStore store = store();
+        store.record(entry("shop-mcp", "/tmp/shop", 3, 0));
+        store.rename("/tmp/shop", "My shop");
+
+        assertThat(store.load()).extracting(HistoryEntry::label).containsExactly("My shop");
+
+        store.record(entry("shop-mcp", "/tmp/shop", 8, 10));
+
+        List<HistoryEntry> loaded = store.load();
+        assertThat(loaded).hasSize(1);
+        assertThat(loaded.get(0).name()).isEqualTo("shop-mcp");
+        assertThat(loaded.get(0).label()).isEqualTo("My shop");
+        assertThat(loaded.get(0).toolCount()).isEqualTo(8);
+    }
+
+    @Test
+    void updateKeepsDisplayNameAcrossConnectionEdit() throws Exception {
+        HistoryStore store = store();
+        store.record(entry("shop-mcp", "/tmp/shop", 3, 0));
+        store.rename("/tmp/shop", "My shop");
+
+        store.update(new HistoryEntry("shop-mcp", "/tmp/shop",
+                "/tmp/shop/.schematomcp/plan.json", "jdbc:postgresql://localhost:5433/shop",
+                "public", "other", 3, BASE_TIME, null));
+
+        List<HistoryEntry> loaded = store.load();
+        assertThat(loaded).hasSize(1);
+        assertThat(loaded.get(0).label()).isEqualTo("My shop");
+        assertThat(loaded.get(0).jdbcUrl()).isEqualTo("jdbc:postgresql://localhost:5433/shop");
+        assertThat(loaded.get(0).user()).isEqualTo("other");
+    }
+
+    @Test
+    void blankRenameFallsBackToGeneratedName() throws Exception {
+        HistoryStore store = store();
+        store.record(entry("shop-mcp", "/tmp/shop", 3, 0));
+        store.rename("/tmp/shop", "Renamed");
+        store.rename("/tmp/shop", "  ");
+
+        assertThat(store.load()).extracting(HistoryEntry::label).containsExactly("shop-mcp");
     }
 }

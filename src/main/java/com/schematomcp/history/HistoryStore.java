@@ -30,7 +30,8 @@ public final class HistoryStore {
     private static final int MAX_ENTRIES = 50;
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .disable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES);
 
     private final Path homeDir;
 
@@ -113,10 +114,66 @@ public final class HistoryStore {
     public void record(HistoryEntry entry) throws IOException {
         Objects.requireNonNull(entry, "entry");
         List<HistoryEntry> entries = new ArrayList<>(load());
+        HistoryEntry remembered = withExistingDisplayName(entries, entry);
         entries.removeIf(existing -> existing != null && sameOutputDir(existing.outputDir(), entry.outputDir()));
-        entries.add(0, entry);
+        entries.add(0, remembered);
         entries.sort(Comparator.comparing(HistoryStore::timestamp).reversed());
         write(entries.size() > MAX_ENTRIES ? entries.subList(0, MAX_ENTRIES) : entries);
+    }
+
+    /**
+     * Replaces the entry for the given output directory, or adds it when no entry exists yet.
+     *
+     * <p>Like {@link #record(HistoryEntry)}, a {@code null} display name keeps the value already
+     * remembered for the same project so an unrelated update cannot undo a rename.</p>
+     *
+     * @param entry updated entry
+     * @throws IOException when the history file cannot be written
+     */
+    public void update(HistoryEntry entry) throws IOException {
+        Objects.requireNonNull(entry, "entry");
+        List<HistoryEntry> entries = new ArrayList<>(load());
+        HistoryEntry updated = withExistingDisplayName(entries, entry);
+        boolean replaced = false;
+        for (int i = 0; i < entries.size(); i++) {
+            HistoryEntry existing = entries.get(i);
+            if (existing != null && sameOutputDir(existing.outputDir(), entry.outputDir())) {
+                entries.set(i, updated);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            entries.add(0, updated);
+        }
+        entries.sort(Comparator.comparing(HistoryStore::timestamp).reversed());
+        write(entries.size() > MAX_ENTRIES ? entries.subList(0, MAX_ENTRIES) : entries);
+    }
+
+    /**
+     * Sets the user-chosen display name of a remembered project.
+     *
+     * <p>The generated server name is not changed. Blank names are stored as {@code null} so the
+     * list falls back to the generated name again. Unknown output directories are ignored.</p>
+     *
+     * @param outputDir   project output directory
+     * @param displayName new label, or {@code null}/blank to clear it
+     * @throws IOException when the history file cannot be written
+     */
+    public void rename(String outputDir, String displayName) throws IOException {
+        if (outputDir == null) {
+            return;
+        }
+        List<HistoryEntry> entries = new ArrayList<>(load());
+        String label = displayName == null || displayName.isBlank() ? null : displayName.trim();
+        for (int i = 0; i < entries.size(); i++) {
+            HistoryEntry existing = entries.get(i);
+            if (existing != null && sameOutputDir(existing.outputDir(), outputDir)) {
+                entries.set(i, withDisplayName(existing, label));
+                write(entries);
+                return;
+            }
+        }
     }
 
     /**
@@ -173,6 +230,24 @@ public final class HistoryStore {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    private static HistoryEntry withExistingDisplayName(List<HistoryEntry> entries, HistoryEntry entry) {
+        if (entry.displayName() != null && !entry.displayName().isBlank()) {
+            return entry;
+        }
+        for (HistoryEntry existing : entries) {
+            if (existing != null && sameOutputDir(existing.outputDir(), entry.outputDir())
+                    && existing.displayName() != null && !existing.displayName().isBlank()) {
+                return withDisplayName(entry, existing.displayName());
+            }
+        }
+        return entry;
+    }
+
+    private static HistoryEntry withDisplayName(HistoryEntry entry, String displayName) {
+        return new HistoryEntry(entry.name(), entry.outputDir(), entry.planPath(), entry.jdbcUrl(),
+                entry.schema(), entry.user(), entry.toolCount(), entry.generatedAt(), displayName);
     }
 
     private static Instant timestamp(HistoryEntry entry) {

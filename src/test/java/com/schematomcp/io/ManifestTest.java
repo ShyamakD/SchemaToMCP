@@ -78,6 +78,19 @@ class ManifestTest {
     }
 
     @Test
+    void verifyReportsModifiedFileWithSameSize() throws Exception {
+        Manifest manifest = new Manifest();
+        manifest.writeAndRecord(tempDir, Path.of("same-size.txt"), "abc");
+        manifest.write(tempDir);
+
+        Files.writeString(tempDir.resolve("same-size.txt"), "xyz");
+
+        List<String> problems = Manifest.verify(tempDir);
+        assertThat(problems).hasSize(1);
+        assertThat(problems.get(0)).contains("same-size.txt");
+    }
+
+    @Test
     void manifestFileIsNotListedInItself() throws Exception {
         Manifest manifest = new Manifest();
         manifest.writeAndRecord(tempDir, Path.of("a.txt"), "A");

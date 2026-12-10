@@ -54,6 +54,8 @@ public final class GenerationPipeline {
     public static final int EXIT_COMPILE = 4;
     /** Exit code for I/O failures. */
     public static final int EXIT_IO = 5;
+    /** Exit code for schema drift (`--check`). */
+    public static final int EXIT_DRIFT = 6;
     /** Exit code for cancellation. */
     public static final int EXIT_CANCELLED = 130;
 
@@ -275,7 +277,11 @@ public final class GenerationPipeline {
             ExecutorService renderExecutor = Executors.newFixedThreadPool(RENDER_THREADS);
             try {
                 files = new CodeGenerator(renderExecutor).render(effectivePlan, model,
-                        request.output(), staging, suppress(progress, Stage.RENDER), cancel);
+                        request.output(),
+                        request.selection() == null
+                                ? Selection.defaults(model) : request.selection(),
+                        request.config().jdbcUrl(), request.config().user(), staging,
+                        suppress(progress, Stage.RENDER), cancel);
             } finally {
                 renderExecutor.shutdownNow();
             }
@@ -309,7 +315,7 @@ public final class GenerationPipeline {
             stageOpen = false;
 
             return new GenerationResult(effectivePlan, validation, compile, target,
-                    published.backup(), files.size() + 2, elapsed(startNanos),
+                    published.backup(), files.size() + 3, elapsed(startNanos),
                     effectivePlan.warnings());
         } catch (PipelineException e) {
             finishOpenStage(progress, stage, stageOpen, e.exitCode(), cancel);

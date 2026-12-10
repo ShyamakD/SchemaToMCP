@@ -130,6 +130,28 @@ class PlanRestorerTest {
                 .containsExactlyElementsOf(expectedNames);
     }
 
+    @Test
+    void blankSavedIdentityFallsBackToFreshIdentity() {
+        ToolPlan fresh = shopPlan();
+        ToolPlan saved = new ToolPlan("  ", "", fresh.tools(), fresh.warnings());
+
+        PlanRestorer.Restored restored = PlanRestorer.restore(fresh, saved);
+
+        assertThat(restored.plan().serverName()).isEqualTo(fresh.serverName());
+        assertThat(restored.plan().javaPackage()).isEqualTo(fresh.javaPackage());
+    }
+
+    @Test
+    void nullSavedIdentityFallsBackToFreshIdentity() {
+        ToolPlan fresh = shopPlan();
+        ToolPlan saved = new ToolPlan(null, null, fresh.tools(), fresh.warnings());
+
+        PlanRestorer.Restored restored = PlanRestorer.restore(fresh, saved);
+
+        assertThat(restored.plan().serverName()).isEqualTo(fresh.serverName());
+        assertThat(restored.plan().javaPackage()).isEqualTo(fresh.javaPackage());
+    }
+
     private static ToolPlan shopPlan() {
         SchemaModel model = ShopFixture.model();
         return ToolPlanner.plan(model, Selection.defaults(model), OPTIONS);

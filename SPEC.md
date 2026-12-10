@@ -332,7 +332,7 @@ LIMIT ? OFFSET ?
 ```
 <output-dir>/
 ├── pom.xml, README.md, .env.example, .gitignore
-├── .schematomcp/plan.json, manifest.json
+├── .schematomcp/plan.json, schema.json, manifest.json
 └── src/main/java/<pkgPath>/
     ├── McpServer.java            # main(): --stdio (default) | --http --port N --host H
     ├── protocol/ JsonRpc.java, McpDispatcher.java
@@ -421,8 +421,9 @@ Vertical list of stages ENHANCE, VALIDATE, RENDER, COMPILE, PUBLISH: status icon
 --schema <name> (default public) --tables <t1,t2> --hide <table.col,...> --filter <table.col,...>
 --plan <file> --out <dir> (required) --package <java.pkg> (default <db>mcp)
 --server-name <name> (default <db>-mcp) --overwrite --ai --dry-run (INTROSPECT, PLAN, VALIDATE, print tools; write nothing)
+--check --sync --watch --interval <seconds> (drift; --interval default 60, min 5, only with --watch)
 ```
-Progress printed to stderr. Exit codes: 0 ok, 1 user error, 2 DB connection error, 3 validation failure, 4 compile failure, 5 I/O failure, 130 cancelled (Ctrl+C shutdown hook sets token).
+Progress printed to stderr. Exit codes: 0 ok, 1 user error, 2 DB connection error, 3 validation failure, 4 compile failure, 5 I/O failure, 6 schema drift (`--check`), 130 cancelled (Ctrl+C shutdown hook sets token).
 
 ## 13. Optional AI step
 AI improves titles and descriptions ONLY. Never changes SQL, params, tool names.

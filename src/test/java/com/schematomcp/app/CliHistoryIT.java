@@ -151,11 +151,13 @@ class CliHistoryIT {
 
     private void withHome(HomeAction action) throws Exception {
         Path home = tempDir.resolve("home");
+        String previous = System.getProperty(HOME_PROPERTY);
         System.setProperty(HOME_PROPERTY, home.toString());
         try {
             action.run(new HistoryStore(home));
         } finally {
-            System.clearProperty(HOME_PROPERTY);
+            if (previous == null) System.clearProperty(HOME_PROPERTY);
+            else System.setProperty(HOME_PROPERTY, previous);
         }
     }
 

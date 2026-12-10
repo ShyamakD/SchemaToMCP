@@ -130,6 +130,7 @@ public final class ConnectScreen implements WizardScreen {
                         state.model().set(model);
                         state.selection().set(restoredSelection(state, model));
                         state.plan().set(null);
+                        state.drift().set(null);
                     });
                 } finally {
                     pool.shutdown();

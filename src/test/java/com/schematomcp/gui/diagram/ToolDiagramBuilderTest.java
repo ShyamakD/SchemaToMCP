@@ -112,6 +112,41 @@ class ToolDiagramBuilderTest {
     }
 
     @Test
+    void blankServerNameUsesPlaceholder() {
+        ToolPlan plan = new ToolPlan("", "com.example", List.of(), List.of());
+
+        String diagram = ToolDiagramBuilder.build(plan);
+
+        assertThat(diagram).contains("    server[\"MCP server\"]");
+        assertThat(diagram).doesNotContain("[\"\"]");
+    }
+
+    @Test
+    void nullServerNameUsesPlaceholder() {
+        ToolPlan plan = new ToolPlan(null, "com.example", List.of(), List.of());
+
+        String diagram = ToolDiagramBuilder.build(plan);
+
+        assertThat(diagram).contains("    server[\"MCP server\"]");
+        assertThat(diagram).doesNotContain("[\"\"]");
+    }
+
+    @Test
+    void blankTableAndToolNamesUsePlaceholders() {
+        ToolDef tool = new ToolDef("", "Blank", "Blank tool", ToolKind.LIST, "  ",
+                null, List.of(), List.of(), "SELECT 1", false, true);
+        ToolPlan plan = new ToolPlan("", "com.example", List.of(tool), List.of());
+
+        String diagram = ToolDiagramBuilder.build(plan);
+
+        assertThat(diagram).contains("[\"table\"]");
+        assertThat(diagram).contains("[(\"table\")]");
+        assertThat(diagram).contains("[\"tool\"]");
+        assertThat(diagram).doesNotContain("[\"\"]");
+        assertThat(diagram).doesNotContain("[(\"\")]");
+    }
+
+    @Test
     void sanitizesOddNames() {
         ToolDef tool = new ToolDef("odd-name!", "Odd", "Odd tool", ToolKind.LIST, "order items",
                 null, List.of(), List.of(), "SELECT 1", false, true);

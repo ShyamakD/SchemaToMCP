@@ -4,6 +4,7 @@ import com.schematomcp.core.CancellationToken;
 import com.schematomcp.core.OutputOptions;
 import com.schematomcp.core.PlanFile;
 import com.schematomcp.core.ProgressListener;
+import com.schematomcp.core.SchemaSnapshot;
 import com.schematomcp.core.Stage;
 import com.schematomcp.core.StageResult;
 import com.schematomcp.io.Manifest;
@@ -92,6 +93,33 @@ public final class CodeGenerator {
     public List<Path> render(ToolPlan plan, SchemaModel model, OutputOptions options,
                              Path stagingDir, ProgressListener listener, CancellationToken token)
             throws IOException {
+        return render(plan, model, options, null, null, null, stagingDir, listener, token);
+    }
+
+    /**
+     * Renders the generated project and writes it into a staging directory, recording the
+     * selection and connection details in the saved plan file.
+     *
+     * <p>The {@code selection}, {@code jdbcUrl} and {@code user} values are written into
+     * {@code .schematomcp/plan.json}; a {@code null} value is stored as empty values.</p>
+     *
+     * @param plan       tool plan to embed in the generated project
+     * @param model      introspected schema used for the plan file
+     * @param options    output and naming options
+     * @param selection  selection to record in the plan file, or {@code null} for empty values
+     * @param jdbcUrl    JDBC URL to record in the plan file, or {@code null} for an empty value
+     * @param user       database user to record in the plan file, or {@code null} for an empty value
+     * @param stagingDir staging directory that receives the generated project
+     * @param listener   progress listener
+     * @param token      cooperative cancellation token
+     * @return the relative paths of the rendered project files, excluding the plan file
+     * @throws IOException           if a file cannot be rendered or written
+     * @throws CancellationException if the token is already cancelled or becomes cancelled
+     */
+    public List<Path> render(ToolPlan plan, SchemaModel model, OutputOptions options,
+                             Selection selection, String jdbcUrl, String user,
+                             Path stagingDir, ProgressListener listener, CancellationToken token)
+            throws IOException {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(options, "options");
@@ -150,7 +178,8 @@ public final class CodeGenerator {
 
         try {
             token.throwIfCancelled();
-            PlanFile.save(stagingDir.resolve(PLAN_PATH), buildPlanFile(plan, model, options));
+            PlanFile.save(stagingDir.resolve(PLAN_PATH), buildPlanFile(plan, model, options,
+                    selection, jdbcUrl, user));
             manifest.recordExisting(stagingDir, PLAN_PATH);
         } catch (CancellationException e) {
             listener.stageFinished(Stage.RENDER, StageResult.CANCELLED);
@@ -158,6 +187,19 @@ public final class CodeGenerator {
         } catch (IOException e) {
             listener.stageFinished(Stage.RENDER, StageResult.FAILED);
             throw new IOException("Failed to write '" + PLAN_PATH + "': " + e.getMessage(), e);
+        }
+        try {
+            token.throwIfCancelled();
+            Selection snapshotSelection = selection == null ? Selection.defaults(model) : selection;
+            SchemaSnapshot.save(stagingDir.resolve(SchemaSnapshot.PATH), model, snapshotSelection);
+            manifest.recordExisting(stagingDir, SchemaSnapshot.PATH);
+        } catch (CancellationException e) {
+            listener.stageFinished(Stage.RENDER, StageResult.CANCELLED);
+            throw e;
+        } catch (IOException e) {
+            listener.stageFinished(Stage.RENDER, StageResult.FAILED);
+            throw new IOException("Failed to write '" + SchemaSnapshot.PATH + "': "
+                    + e.getMessage(), e);
         }
 
         try {
@@ -222,8 +264,16 @@ public final class CodeGenerator {
     }
 
     private static PlanFile buildPlanFile(ToolPlan plan, SchemaModel model, OutputOptions options) {
-        return new PlanFile("1.0", "", "", model.schemaName(),
-                new Selection(model.schemaName(), Map.of()), plan, options);
+        return buildPlanFile(plan, model, options, null, null, null);
+    }
+
+    private static PlanFile buildPlanFile(ToolPlan plan, SchemaModel model, OutputOptions options,
+                                          Selection selection, String jdbcUrl, String user) {
+        Selection sel = selection == null
+                ? new Selection(model.schemaName(), Map.of()) : selection;
+        String url = jdbcUrl == null ? "" : jdbcUrl;
+        String usr = user == null ? "" : user;
+        return new PlanFile("1.0", url, usr, model.schemaName(), sel, plan, options);
     }
 
     private static Map<String, Object> pomModel(OutputOptions options) {

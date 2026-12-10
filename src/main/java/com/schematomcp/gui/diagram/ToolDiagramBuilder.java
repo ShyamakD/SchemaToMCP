@@ -30,8 +30,8 @@ public final class ToolDiagramBuilder {
     public static String build(ToolPlan plan) {
         List<String> lines = new ArrayList<>();
         lines.add("flowchart LR");
-        String serverName = plan == null || plan.serverName() == null ? "" : plan.serverName();
-        lines.add("    server[\"" + removeDoubleQuotes(serverName) + "\"]");
+        String serverName = plan == null ? null : plan.serverName();
+        lines.add("    server[\"" + label(serverName, "MCP server") + "\"]");
         if (plan == null) {
             return String.join("\n", lines);
         }
@@ -53,11 +53,13 @@ public final class ToolDiagramBuilder {
             }
         }
         for (String table : toolTables) {
-            lines.add("    subgraph sg_" + ErDiagramBuilder.sanitize(table) + "[\"" + table + "\"]");
+            lines.add("    subgraph sg_" + ErDiagramBuilder.sanitize(table) + "[\""
+                    + label(table, "table") + "\"]");
             for (ToolDef tool : enabled) {
                 if (table.equals(tool.table())) {
                     String name = tool.name() == null ? "" : tool.name();
-                    lines.add("        " + ErDiagramBuilder.sanitize(name) + "[\"" + name + "\"]");
+                    lines.add("        " + ErDiagramBuilder.sanitize(name) + "[\""
+                            + label(name, "tool") + "\"]");
                 }
             }
             lines.add("    end");
@@ -73,7 +75,8 @@ public final class ToolDiagramBuilder {
             }
         }
         for (String table : tableNodes) {
-            lines.add("    tbl_" + ErDiagramBuilder.sanitize(table) + "[(\"" + table + "\")]");
+            lines.add("    tbl_" + ErDiagramBuilder.sanitize(table) + "[(\""
+                    + label(table, "table") + "\")]");
         }
 
         for (ToolDef tool : enabled) {
@@ -89,6 +92,11 @@ public final class ToolDiagramBuilder {
             }
         }
         return String.join("\n", lines);
+    }
+
+    private static String label(String value, String fallback) {
+        String cleaned = removeDoubleQuotes(value);
+        return cleaned.isBlank() ? fallback : cleaned;
     }
 
     private static String removeDoubleQuotes(String value) {

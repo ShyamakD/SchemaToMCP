@@ -1623,3 +1623,9 @@
 .text-area.mono-area .content {
     -fx-background-color: transparent;
 }
+
+/* Schema drift banner: red left edge when changes can break generated tools */
+.drift-breaking {
+    -fx-border-color: #f04438;
+    -fx-border-width: 1 1 1 4;
+}

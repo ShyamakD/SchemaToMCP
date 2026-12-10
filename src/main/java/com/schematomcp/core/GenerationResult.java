@@ -18,7 +18,7 @@ import java.util.List;
  * @param compile    compile report; never {@code null}
  * @param outputDir  published output directory, or {@code null} for a dry run
  * @param backupDir  backup of a replaced output directory, or {@code null} when none was made
- * @param fileCount  number of files in the published project (rendered files, plan and manifest)
+ * @param fileCount  number of files in the published project (rendered files, plan, snapshot and manifest)
  * @param total      wall-clock time of the whole run
  * @param warnings   planner and pipeline warnings
  */

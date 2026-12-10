@@ -31,6 +31,16 @@ public record Selection(String schemaName, Map<String, TableSelection> tables) {
     }
 
     /**
+     * Returns whether a column name is considered sensitive.
+     *
+     * @param columnName column name to test
+     * @return {@code true} when the name matches the sensitive pattern
+     */
+    public static boolean isSensitive(String columnName) {
+        return columnName != null && SENSITIVE_COLUMN.matcher(columnName).matches();
+    }
+
+    /**
      * Builds the default selection for a schema: every table is exposed and columns whose names
      * look sensitive (passwords, tokens, hashes, ...) are hidden.
      *
@@ -44,7 +54,7 @@ public record Selection(String schemaName, Map<String, TableSelection> tables) {
                 Set<String> hidden = new LinkedHashSet<>();
                 for (ColumnInfo column : table.columns()) {
                     String name = column.name();
-                    if (name != null && SENSITIVE_COLUMN.matcher(name).matches()) {
+                    if (isSensitive(name)) {
                         hidden.add(name);
                     }
                 }

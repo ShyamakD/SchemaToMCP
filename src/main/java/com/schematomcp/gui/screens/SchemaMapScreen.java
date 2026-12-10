@@ -10,7 +10,6 @@ import com.schematomcp.model.IndexInfo;
 import com.schematomcp.model.SchemaModel;
 import com.schematomcp.model.TableInfo;
 import com.schematomcp.model.UniqueConstraintInfo;
-import com.schematomcp.plan.PlannerOptions;
 import com.schematomcp.plan.Selection;
 import com.schematomcp.plan.TableSelection;
 import com.schematomcp.plan.ToolPlanner;
@@ -25,6 +24,7 @@ import java.util.Set;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
@@ -58,7 +58,10 @@ public final class SchemaMapScreen implements WizardScreen {
     private final MermaidView mermaidView = new MermaidView();
     private final SimpleBooleanProperty valid = new SimpleBooleanProperty(false);
     private final PauseTransition debounce = new PauseTransition(Duration.millis(300));
+    private final ChangeListener<Number> liveListener = (obs, oldValue, newValue) ->
+            refreshFromLiveState();
 
+    private WizardState state;
     private SchemaModel currentModel;
     private Selection currentSelection;
     private boolean refreshing;
@@ -92,6 +95,13 @@ public final class SchemaMapScreen implements WizardScreen {
 
     @Override
     public void onEnter(WizardState state) {
+        if (this.state != state) {
+            if (this.state != null) {
+                this.state.liveRevision().removeListener(liveListener);
+            }
+            state.liveRevision().addListener(liveListener);
+            this.state = state;
+        }
         SchemaModel model = state.model().get();
         if (model == null) {
             currentModel = null;
@@ -125,9 +135,7 @@ public final class SchemaMapScreen implements WizardScreen {
             return null;
         }
         currentSelection = selection;
-        String serverBase = deriveServerNameBase(state, model);
-        PlannerOptions options = new PlannerOptions(serverBase + "-mcp",
-                sanitizePackageSegment(serverBase) + "mcp");
+        var options = ToolMapDefaults.optionsFor(state, model);
         return new Task<Void>() {
             @Override
             protected Void call() {
@@ -142,6 +150,29 @@ public final class SchemaMapScreen implements WizardScreen {
                 return null;
             }
         };
+    }
+
+    private void refreshFromLiveState() {
+        if (state == null || root.getScene() == null || !root.isVisible()) {
+            return;
+        }
+        SchemaModel model = state.model().get();
+        if (model == null) {
+            currentModel = null;
+            currentSelection = null;
+            treeView.setRoot(null);
+            valid.set(false);
+            mermaidView.render("erDiagram");
+            return;
+        }
+        currentModel = model;
+        currentSelection = state.selection().get();
+        if (currentSelection == null) {
+            currentSelection = Selection.defaults(model);
+        }
+        rebuildTree();
+        debounce.stop();
+        renderDiagram();
     }
 
     private Node buildLeft() {
@@ -358,7 +389,8 @@ public final class SchemaMapScreen implements WizardScreen {
         if (restore.schema() == null || !restore.schema().equals(connected)) {
             return Selection.defaults(model);
         }
-        Selection restored = RestoreSelection.applied(restore.selection(), model);
+        Selection restored = RestoreSelection.applied(restore.selection(), model,
+                DriftCheck.snapshotFor(restore));
         return restored == null ? Selection.defaults(model) : restored;
     }
 
@@ -477,50 +509,6 @@ public final class SchemaMapScreen implements WizardScreen {
         return null;
     }
 
-    private static String deriveServerNameBase(WizardState state, SchemaModel model) {
-        String schema = state.schema().get();
-        if (schema != null && !schema.isBlank() && !"public".equalsIgnoreCase(schema)) {
-            return schema;
-        }
-        // SPEC requires serverName derived from the database name as <db>-mcp.
-        // ConnectionConfig does not expose database name; fall back to schema or "database".
-        if (state.config().get() != null) {
-            String cfg = state.config().get().toString();
-            String db = extractDatabaseName(cfg);
-            if (db != null && !db.isBlank()) {
-                return db;
-            }
-        }
-        if (schema != null && !schema.isBlank()) {
-            return schema;
-        }
-        return "database";
-    }
-
-    private static String extractDatabaseName(String configText) {
-        if (configText == null) {
-            return null;
-        }
-        int marker = configText.indexOf("jdbc:postgresql://");
-        if (marker < 0) {
-            return null;
-        }
-        String url = configText.substring(marker);
-        int quote = url.indexOf('\'');
-        if (quote >= 0) {
-            url = url.substring(0, quote);
-        }
-        int q = url.indexOf('?');
-        if (q >= 0) {
-            url = url.substring(0, q);
-        }
-        int slash = url.lastIndexOf('/');
-        if (slash < 0 || slash + 1 >= url.length()) {
-            return null;
-        }
-        return url.substring(slash + 1);
-    }
-
     private void selectTableInTree(String entityName) {
         if (entityName == null || entityName.isBlank()) {
             return;
@@ -541,25 +529,5 @@ public final class SchemaMapScreen implements WizardScreen {
                 return;
             }
         }
-    }
-
-    private static String sanitizePackageSegment(String value) {
-        if (value == null || value.isBlank()) {
-            return "db";
-        }
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < value.length(); i++) {
-            char c = Character.toLowerCase(value.charAt(i));
-            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
-                out.append(c);
-            }
-        }
-        if (out.length() == 0) {
-            return "db";
-        }
-        if (Character.isDigit(out.charAt(0))) {
-            out.insert(0, 'd');
-        }
-        return out.toString();
     }
 }

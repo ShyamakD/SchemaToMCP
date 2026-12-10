@@ -1,0 +1,118 @@
+/* Projects home screen */
+
+.projects-root {
+    -fx-background-color: transparent;
+}
+
+.projects-scroll,
+.projects-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+
+.projects-scroll {
+    -fx-padding: 0;
+    -fx-border-color: transparent;
+    -fx-background-insets: 0;
+}
+
+.projects-empty {
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 14px;
+    -fx-padding: 36 8 36 8;
+}
+
+.project-card {
+    -fx-background-color: #fffdfb;
+}
+
+.project-card-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -app-text;
+}
+
+.project-folder {
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 11px;
+}
+
+.project-meta {
+    -fx-text-fill: -app-text-muted;
+    -fx-font-size: 12px;
+}
+
+.project-menu {
+    -fx-background-color: #f4ede4;
+    -fx-background-radius: 999;
+    -fx-border-color: transparent;
+    -fx-padding: 6 12 6 12;
+    -fx-font-weight: bold;
+    -fx-text-fill: #4a463f;
+}
+
+.project-menu:hover,
+.project-menu:showing {
+    -fx-background-color: #ece2d6;
+}
+
+.projects-error {
+    -fx-text-fill: -app-danger-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.project-inspector-scroll,
+.project-inspector-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+
+.project-inspector-scroll {
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+
+.project-inspector {
+    -fx-background-color: #fffdfb;
+    -fx-background-radius: 22;
+    -fx-border-color: #f0e6da;
+    -fx-border-radius: 22;
+    -fx-border-width: 1;
+}
+
+.project-inspector-name {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -app-text;
+}
+
+.projects-field-value {
+    -fx-font-size: 12px;
+    -fx-text-fill: #344054;
+}
+
+.project-tool-row {
+    -fx-background-color: #fbf7f2;
+    -fx-background-radius: 8;
+    -fx-padding: 6 9 6 9;
+}
+
+.project-tool-name {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #344054;
+}
+
+.project-tool-meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: -app-text-muted;
+}
+
+.drift-output {
+    -fx-font-family: "SF Mono", "Menlo", "Consolas", monospace;
+    -fx-font-size: 11px;
+    -fx-control-inner-background: #fbf7f2;
+    -fx-text-fill: #344054;
+    -fx-background-radius: 10;
+}

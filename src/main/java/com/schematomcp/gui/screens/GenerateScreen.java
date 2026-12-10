@@ -149,6 +149,7 @@ public final class GenerateScreen implements WizardScreen {
             }
         };
         runningTask = task;
+        state.generating().set(true);
         generateButton.setDisable(true);
         cancelButton.setDisable(false);
         openButton.setDisable(true);
@@ -170,8 +171,11 @@ public final class GenerateScreen implements WizardScreen {
     private void onSuccess(GenerationResult result) {
         runningTask = null;
         cancelToken = null;
+        state.generating().set(false);
         lastOutput = result.outputDir();
         state.result().set(result);
+        state.drift().set(null);
+        state.notice().set(null);
         var config = state.config().get();
         var schema = state.schema().get();
         state.executor().submit(() -> {
@@ -197,6 +201,7 @@ public final class GenerateScreen implements WizardScreen {
     private void onFailure(Throwable error) {
         runningTask = null;
         cancelToken = null;
+        state.generating().set(false);
         PipelineException pipeline = asPipeline(error);
         boolean cancelled = pipeline != null && pipeline.exitCode() == 130;
         Stage stage = pipeline == null ? null : pipeline.stage();

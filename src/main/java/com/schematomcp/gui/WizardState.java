@@ -4,12 +4,17 @@ import com.schematomcp.core.GenerationResult;
 import com.schematomcp.core.OutputOptions;
 import com.schematomcp.core.PlanFile;
 import com.schematomcp.db.ConnectionConfig;
+import com.schematomcp.drift.DriftReport;
 import com.schematomcp.model.SchemaModel;
 import com.schematomcp.model.ToolPlan;
 import com.schematomcp.plan.Selection;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -33,8 +38,12 @@ public final class WizardState {
     private final ObjectProperty<OutputOptions> output = new SimpleObjectProperty<>();
     private final ObjectProperty<GenerationResult> result = new SimpleObjectProperty<>();
     private final ObjectProperty<PlanFile> restore = new SimpleObjectProperty<>();
+    private final ObjectProperty<DriftReport> drift = new SimpleObjectProperty<>();
     private final ObjectProperty<String> notice = new SimpleObjectProperty<>();
     private final ObjectProperty<javafx.concurrent.Task<Void>> requestedTask = new SimpleObjectProperty<>();
+    private final BooleanProperty generating = new SimpleBooleanProperty(false);
+    private final IntegerProperty liveRevision = new SimpleIntegerProperty(0);
+    private final IntegerProperty regenerated = new SimpleIntegerProperty(0);
     private int jumpAfterTask = -1;
 
     /**
@@ -165,11 +174,57 @@ public final class WizardState {
     }
 
     /**
+     * Returns the schema drift detected while reopening a project.
+     *
+     * @return drift report property, {@code null} when no drift check has run
+     */
+    public ObjectProperty<DriftReport> drift() {
+        return drift;
+    }
+
+    /**
      * Returns a transient notice to show on the next relevant screen.
      *
      * @return notice property
      */
     public ObjectProperty<String> notice() {
         return notice;
+    }
+
+    /**
+     * Reports whether a generation run is in progress.
+     *
+     * <p>Live schema monitoring pauses while this flag is set so it never plans or regenerates
+     * on top of a running generation.</p>
+     *
+     * @return generating property
+     */
+    public BooleanProperty generating() {
+        return generating;
+    }
+
+    /**
+     * Increments whenever a live schema change has been applied to the shared state.
+     *
+     * <p>Screens that are currently visible listen to this counter and refresh themselves from
+     * {@link #model()}, {@link #selection()}, {@link #plan()}, {@link #notice()} and
+     * {@link #drift()}.</p>
+     *
+     * @return live revision counter property
+     */
+    public IntegerProperty liveRevision() {
+        return liveRevision;
+    }
+
+    /**
+     * Increments after a background regeneration triggered by a live schema change succeeds.
+     *
+     * <p>The Test screen listens to this counter and restarts a running server so its tools
+     * reflect the updated sources.</p>
+     *
+     * @return regeneration counter property
+     */
+    public IntegerProperty regenerated() {
+        return regenerated;
     }
 }

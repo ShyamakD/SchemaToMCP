@@ -23,7 +23,8 @@ public final class PlanRestorer {
     /**
      * Result of a restore.
      *
-     * @param plan          merged plan in fresh tool order, with the saved server identity
+     * @param plan          merged plan in fresh tool order, with the saved server identity when
+     *                      present and the fresh identity otherwise
      * @param editsRestored number of tools whose editable fields were carried over
      * @param missing       names of saved tools that no longer exist
      * @param added         names of fresh tools that had no saved counterpart
@@ -41,7 +42,8 @@ public final class PlanRestorer {
     /**
      * Merges a saved plan into a fresh one.
      *
-     * @param fresh freshly planned tools, used for every structural field and the warnings
+     * @param fresh freshly planned tools, used for every structural field, the warnings, and the
+     *              server identity when the saved value is {@code null} or blank
      * @param saved previously saved plan, or {@code null} when nothing has been saved
      * @return the merged plan with a summary of restored, missing and added tools
      */
@@ -95,8 +97,13 @@ public final class PlanRestorer {
             }
         }
 
-        ToolPlan plan = new ToolPlan(saved.serverName(), saved.javaPackage(), tools, fresh.warnings());
+        ToolPlan plan = new ToolPlan(identity(saved.serverName(), fresh.serverName()),
+                identity(saved.javaPackage(), fresh.javaPackage()), tools, fresh.warnings());
         return new Restored(plan, edits, missing, added);
+    }
+
+    private static String identity(String saved, String fresh) {
+        return saved == null || saved.isBlank() ? fresh : saved;
     }
 
     private static String key(ToolDef tool) {

@@ -34,7 +34,7 @@ public final class RecentPlansMenu {
             return;
         }
         for (HistoryEntry entry : entries) {
-            String text = entry.name() + "  -  " + entry.outputDir();
+            String text = entry.label() + "  -  " + entry.outputDir();
             MenuItem item = new MenuItem(text);
             boolean exists = store.planExists(entry);
             item.setDisable(!exists);

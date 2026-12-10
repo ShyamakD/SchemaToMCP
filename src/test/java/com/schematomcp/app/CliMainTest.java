@@ -5,9 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class CliMainTest {
+
+    @TempDir
+    Path tempDir;
 
     @Test
     void helpReturnsZero() {
@@ -83,6 +88,56 @@ class CliMainTest {
                     "--user", "shop",
                     "--password-env", "CLI_TEST_PW"}, name -> "secret");
             assertThat(code).isNotEqualTo(1);
+        } finally {
+            System.setErr(originalErr);
+        }
+    }
+
+    @Test
+    void twoModesTogetherReturnOne() {
+        assertThat(runExpectingUserError("--cli", "--check", "--sync")).isEqualTo(1);
+    }
+
+    @Test
+    void checkWithDryRunReturnsOne() {
+        assertThat(runExpectingUserError("--cli", "--check", "--dry-run")).isEqualTo(1);
+    }
+
+    @Test
+    void watchWithTooShortIntervalReturnsOne() {
+        assertThat(runExpectingUserError("--cli", "--watch", "--interval", "3"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void intervalWithCheckReturnsOne() {
+        assertThat(runExpectingUserError("--cli", "--check", "--interval", "30"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void checkWithPlanReturnsOne() {
+        assertThat(runExpectingUserError("--cli", "--check", "--plan", "plan.json"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void checkWithoutOutReturnsOne() {
+        assertThat(runExpectingUserError("--cli", "--check")).isEqualTo(1);
+    }
+
+    @Test
+    void checkWithOutMissingPlanReturnsOne() {
+        assertThat(runExpectingUserError("--cli", "--check", "--out", tempDir.toString()))
+                .isEqualTo(1);
+    }
+
+    private static int runExpectingUserError(String... args) {
+        ByteArrayOutputStream sink = new ByteArrayOutputStream();
+        PrintStream originalErr = System.err;
+        try {
+            System.setErr(new PrintStream(sink, true, StandardCharsets.UTF_8));
+            return CliMain.run(args, name -> "secret");
         } finally {
             System.setErr(originalErr);
         }

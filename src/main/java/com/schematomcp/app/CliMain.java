@@ -65,19 +65,24 @@ public final class CliMain {
               --overwrite               Overwrite existing output (backs it up first)
               --ai                      Improve tool descriptions with AI (needs AI_BASE_URL, AI_API_KEY, AI_MODEL)
               --dry-run                 INTROSPECT, PLAN, VALIDATE and print tools; write nothing
+              --check                   Check schema drift (no writes); exits 0 no drift, 6 drift
+              --sync                    Regenerate project from current schema, restoring edits
+              --watch                   Watch for schema changes and regenerate on drift
+              --interval <seconds>      Poll interval for --watch (default 60, min 5)
               --list-history            List remembered projects (newest first) and exit
               --help                    Show this help and exit
 
             Exit codes: 0 ok, 1 user error, 2 DB connection error, 3 validation failure,
-                        4 compile failure, 5 I/O failure, 130 cancelled.
+                        4 compile failure, 5 I/O failure, 6 schema drift (--check), 130 cancelled.
             """;
 
     private static final Set<String> VALUE_FLAGS = Set.of(
             "--url", "--user", "--password-env", "--schema", "--tables", "--hide", "--filter",
-            "--plan", "--out", "--package", "--server-name");
+            "--plan", "--out", "--package", "--server-name", "--interval");
 
     private static final Set<String> BOOLEAN_FLAGS = Set.of(
-            "--cli", "--overwrite", "--ai", "--dry-run", "--list-history", "--help");
+            "--cli", "--overwrite", "--ai", "--dry-run", "--check", "--sync", "--watch",
+            "--list-history", "--help");
 
     private CliMain() {
     }
@@ -118,6 +123,25 @@ public final class CliMain {
         if (flags.contains("--list-history")) {
             listHistory();
             return 0;
+        }
+        boolean checkMode = flags.contains("--check");
+        boolean syncMode = flags.contains("--sync");
+        boolean watchMode = flags.contains("--watch");
+        int modeCount = (checkMode ? 1 : 0) + (syncMode ? 1 : 0) + (watchMode ? 1 : 0);
+        if (modeCount > 1) {
+            return usageError("Use only one of --check, --sync, --watch");
+        }
+        if (modeCount > 0 && flags.contains("--dry-run")) {
+            return usageError("--dry-run cannot be combined with --check, --sync, --watch");
+        }
+        if (checkMode) {
+            return DriftCommands.runCheck(values, flags, env);
+        }
+        if (syncMode) {
+            return DriftCommands.runSync(values, flags, env);
+        }
+        if (watchMode) {
+            return DriftCommands.runWatch(values, flags, env);
         }
         DescriptionEnhancer enhancer = null;
         if (flags.contains("--ai")) {

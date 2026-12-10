@@ -147,7 +147,7 @@ public final class Manifest {
             }
             long actualSize = Files.size(file);
             String actualSha = sha256Hex(file);
-            if (actualSize != expectedSize || !expectedSha.equalsIgnoreCase(expectedSha)) {
+            if (actualSize != expectedSize || !expectedSha.equalsIgnoreCase(actualSha)) {
                 problems.add("Hash/size mismatch: " + path
                         + " (expected size=" + expectedSize + " sha256=" + expectedSha
                         + ", actual size=" + actualSize + " sha256=" + actualSha + ")");

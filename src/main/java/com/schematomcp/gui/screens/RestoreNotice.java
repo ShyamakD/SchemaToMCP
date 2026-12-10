@@ -1,6 +1,8 @@
 package com.schematomcp.gui.screens;
 
+import com.schematomcp.core.OutputOptions;
 import com.schematomcp.core.PlanFile;
+import com.schematomcp.drift.DriftReport;
 import com.schematomcp.gui.WizardState;
 import com.schematomcp.model.ToolPlan;
 import com.schematomcp.plan.PlanRestorer;
@@ -33,10 +35,48 @@ final class RestoreNotice {
         }
         var restored = PlanRestorer.restore(fresh, saved.plan());
         ToolPlan merged = restored.plan();
+        DriftReport drift = DriftCheck.forRestore(saved, state.model().get());
+        state.drift().set(drift);
         state.plan().set(merged);
-        state.notice().set(summary(restored.editsRestored(), restored.missing(), restored.added()));
+        applyOutput(state, saved);
+        String restoredSummary = summary(restored.editsRestored(), restored.missing(),
+                restored.added());
+        state.notice().set(withDrift(drift, restoredSummary));
         state.restore().set(null);
         return merged;
+    }
+
+    /**
+     * Restores the output options from a reopened project so the Tool Map shows its folder.
+     *
+     * <p>The project directory is carried by the saved output options (see
+     * {@link com.schematomcp.gui.PlanOpener}) and the overwrite flag is forced on so live
+     * regeneration can replace the existing project.</p>
+     */
+    private static void applyOutput(WizardState state, PlanFile saved) {
+        OutputOptions output = saved.output();
+        String projectDir = output == null ? null : output.outputDir();
+        String serverName = firstNonBlank(output == null ? null : output.serverName(),
+                saved.plan() == null ? null : saved.plan().serverName());
+        String javaPackage = firstNonBlank(output == null ? null : output.javaPackage(),
+                saved.plan() == null ? null : saved.plan().javaPackage());
+        String groupId = output == null || output.groupId() == null || output.groupId().isBlank()
+                ? "com.example" : output.groupId();
+        state.output().set(new OutputOptions(projectDir, serverName, javaPackage, groupId, true));
+    }
+
+    private static String firstNonBlank(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private static String withDrift(DriftReport drift, String summary) {
+        if (drift == null || !drift.hasDrift()) {
+            return summary;
+        }
+        String prefix = "Schema changed since last generation: " + drift.breaking().size()
+                + " breaking, " + drift.additive().size() + " additive, " + drift.minor().size()
+                + " minor. ";
+        return (prefix + (summary == null ? "" : summary)).trim();
     }
 
     /**

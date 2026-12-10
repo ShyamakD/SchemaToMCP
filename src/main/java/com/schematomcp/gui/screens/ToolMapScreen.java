@@ -3,6 +3,7 @@ package com.schematomcp.gui.screens;
 import com.schematomcp.ai.AiConfig;
 import com.schematomcp.ai.EnhanceResult;
 import com.schematomcp.core.OutputOptions;
+import com.schematomcp.drift.DriftReport;
 import com.schematomcp.gui.WizardScreen;
 import com.schematomcp.gui.WizardState;
 import com.schematomcp.gui.diagram.MermaidView;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import javafx.animation.PauseTransition;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -28,7 +30,6 @@ import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 import javafx.util.Duration;
@@ -52,7 +53,9 @@ public final class ToolMapScreen implements WizardScreen {
     private final Optional<AiConfig> aiConfig = AiConfig.fromEnv();
     private final Button aiButton = new Button("Improve descriptions with AI");
     private final ProgressIndicator aiProgress = new ProgressIndicator();
-    private final Label noticeLabel = new Label();
+    private final DriftNotice driftNotice = new DriftNotice();
+    private final ChangeListener<Number> liveListener = (obs, oldValue, newValue) ->
+            refreshFromLiveState();
 
     private WizardState state;
     private ToolPlan currentPlan;
@@ -87,6 +90,12 @@ public final class ToolMapScreen implements WizardScreen {
 
     @Override
     public void onEnter(WizardState state) {
+        if (this.state != state) {
+            if (this.state != null) {
+                this.state.liveRevision().removeListener(liveListener);
+            }
+            state.liveRevision().addListener(liveListener);
+        }
         this.state = state;
         ToolPlan existing = state.plan().get();
         ToolPlan fresh = ToolMapDefaults.planFor(state, existing);
@@ -94,6 +103,9 @@ public final class ToolMapScreen implements WizardScreen {
         ToolPlan plan = restoring
                 ? RestoreNotice.applyRestore(state, fresh)
                 : (existing != null ? existing : fresh);
+        if (!restoring && existing == null && fresh != null) {
+            state.plan().set(fresh);
+        }
         currentPlan = plan;
         defaultPlan = fresh;
         selectedPlanIndex = plan != null && !plan.tools().isEmpty() ? 0 : -1;
@@ -107,7 +119,9 @@ public final class ToolMapScreen implements WizardScreen {
             outputForm.setDefaults(ToolMapDefaults.serverName(plan), ToolMapDefaults.javaPackage(plan),
                     "com.example", "", false);
         }
-        showNotice(restoring ? state.notice().get() : null);
+        DriftReport drift = state.drift().get();
+        boolean hasDrift = drift != null && drift.hasDrift();
+        driftNotice.show(restoring || hasDrift ? state.notice().get() : null, drift);
         updateValidity();
         scheduleRender();
     }
@@ -121,12 +135,8 @@ public final class ToolMapScreen implements WizardScreen {
     }
 
     private void buildUi() {
-        noticeLabel.setWrapText(true);
-        noticeLabel.getStyleClass().addAll("chip", "chip-info");
-        noticeLabel.setVisible(false);
-        noticeLabel.setManaged(false);
-        BorderPane.setMargin(noticeLabel, new Insets(0, 0, 8, 0));
-        root.setTop(noticeLabel);
+        BorderPane.setMargin(driftNotice.node(), new Insets(0, 0, 8, 0));
+        root.setTop(driftNotice.node());
         SplitPane split = new SplitPane(toolView, buildCenter(), buildRight());
         split.setDividerPositions(0.46, 0.72);
         root.setCenter(split);
@@ -182,6 +192,48 @@ public final class ToolMapScreen implements WizardScreen {
         toolView.update(updated, selectedPlanIndex);
         scheduleRender();
     }
+
+    private void refreshFromLiveState() {
+        if (state == null || root.getScene() == null || !root.isVisible()) {
+            return;
+        }
+        ToolPlan plan = state.plan().get();
+        if (plan == null) {
+            return;
+        }
+        String keepName = null;
+        if (currentPlan != null && selectedPlanIndex >= 0
+                && selectedPlanIndex < currentPlan.tools().size()) {
+            keepName = currentPlan.tools().get(selectedPlanIndex).name();
+        }
+        currentPlan = plan;
+        selectedPlanIndex = toolIndex(plan, keepName);
+        toolView.update(plan, selectedPlanIndex);
+        if (selectedPlanIndex >= 0 && selectedPlanIndex < plan.tools().size()) {
+            details.setTool(selectedPlanIndex, plan.tools().get(selectedPlanIndex));
+        } else {
+            details.setTool(-1, null);
+        }
+        aiButton.setDisable(aiConfig.isEmpty() || plan == null);
+        updateValidity();
+        debounce.stop();
+        renderDiagram();
+        driftNotice.show(state.notice().get(), state.drift().get());
+    }
+
+    private int toolIndex(ToolPlan plan, String keepName) {
+        if (keepName != null) {
+            for (int i = 0; i < plan.tools().size(); i++) {
+                if (keepName.equals(plan.tools().get(i).name())) {
+                    return i;
+                }
+            }
+        }
+        if (selectedPlanIndex >= 0 && selectedPlanIndex < plan.tools().size()) {
+            return selectedPlanIndex;
+        }
+        return plan.tools().isEmpty() ? -1 : 0;
+    }
     private void startAiEnhancement() {
         AiConfig config = aiConfig.orElse(null);
         SchemaModel model = state == null ? null : state.model().get();
@@ -230,13 +282,6 @@ public final class ToolMapScreen implements WizardScreen {
             }
         }
         return currentPlan.tools().indexOf(target);
-    }
-
-    private void showNotice(String message) {
-        boolean show = message != null && !message.isBlank();
-        noticeLabel.setText(show ? message : "");
-        noticeLabel.setVisible(show);
-        noticeLabel.setManaged(show);
     }
 
     private final class ToolViewListener implements ToolTableView.Listener {

@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -58,10 +59,14 @@ public final class TestScreen implements WizardScreen {
     private final ServerLogView log = new ServerLogView();
     private final ExchangeView exchangeView = new ExchangeView();
     private final ServerSession session;
+    private final ChangeListener<Number> regenerationListener = (obs, oldValue, newValue) ->
+            restartAfterLiveRegeneration();
 
     private WizardState state;
+    private WizardState observedState;
     private boolean calling;
     private boolean outputAvailable;
+    private boolean restartForLiveUpdate;
 
     /**
      * Creates the Test screen and its controls.
@@ -117,6 +122,13 @@ public final class TestScreen implements WizardScreen {
 
     @Override
     public void onEnter(WizardState state) {
+        if (observedState != state) {
+            if (observedState != null) {
+                observedState.regenerated().removeListener(regenerationListener);
+            }
+            state.regenerated().addListener(regenerationListener);
+            observedState = state;
+        }
         this.state = state;
         refreshOutput();
     }
@@ -216,6 +228,21 @@ public final class TestScreen implements WizardScreen {
         showMessage("Server stopped.", false);
     }
 
+    private void restartAfterLiveRegeneration() {
+        if (state == null || !session.isRunning()) {
+            return;
+        }
+        OutputOptions output = state.output().get();
+        ConnectionConfig config = state.config().get();
+        if (output == null || output.outputDir() == null || output.outputDir().isBlank()
+                || config == null) {
+            return;
+        }
+        restartForLiveUpdate = true;
+        session.stopAsync();
+        session.start(state.executor(), Path.of(output.outputDir()), output.javaPackage(), config);
+    }
+
     private void callTool() {
         McpTestClient current = session.client();
         ToolInfo tool = toolCombo.getValue();
@@ -282,14 +309,20 @@ public final class TestScreen implements WizardScreen {
                 toolCombo.getSelectionModel().selectFirst();
             }
             setStatus(RUNNING, "Running on port " + server.port());
-            showMessage(tools.isEmpty()
-                    ? "The server is running but exposes no tools."
-                    : "Server running with " + tools.size() + " tool(s).", false);
+            if (restartForLiveUpdate) {
+                restartForLiveUpdate = false;
+                showMessage("Server restarted with the updated tools", false);
+            } else {
+                showMessage(tools.isEmpty()
+                        ? "The server is running but exposes no tools."
+                        : "Server running with " + tools.size() + " tool(s).", false);
+            }
             updateControls();
         }
 
         @Override
         public void onFailed(String message) {
+            restartForLiveUpdate = false;
             setStatus(STOPPED, "Stopped");
             showMessage("Could not start the server: " + message, true);
             updateControls();
