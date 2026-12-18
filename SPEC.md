@@ -1,6 +1,6 @@
 # SchemaToMCP: Build Specification (Basic Version)
 
-> Audience: developers. Read fully before writing code. Build in the milestone order in section 14. MUST = hard requirement. SHOULD = deviate only with a written reason in `docs/DECISIONS.md`.
+> Audience: developers. Read fully before writing code. Build in the milestone order in section 14. MUST = hard requirement. SHOULD = deviate only with a written reason in the Design Decisions section of `report/SchemaToMCP-Report.pdf`.
 
 ## 1. Summary
 
@@ -63,7 +63,7 @@ Other databases; write tools; views/functions/procedures; NL custom tools; regen
 | Tests | JUnit 5, AssertJ, Testcontainers (`postgresql`) |
 | Generated server pool | HikariCP 5.x/6.x (generated project only; generator also declares it for the compile classpath). Generator uses its OWN custom pool |
 
-No official MCP Java SDK in the generated server (hand-roll the small protocol subset). No other runtime deps without a reason in `docs/DECISIONS.md`.
+No official MCP Java SDK in the generated server (hand-roll the small protocol subset). No other runtime deps without a reason in the Design Decisions section of `report/SchemaToMCP-Report.pdf`.
 
 ## 5. Architecture
 
@@ -115,7 +115,7 @@ public interface ProgressListener {
 ```
 schema-to-mcp/  (project root = this folder)
 ├── pom.xml, README.md, SPEC.md
-├── docs/DECISIONS.md, docs/DEMO.md
+├── report/SchemaToMCP-Report.pdf
 ├── sample-db/shop.sql
 └── src/main/java/com/schematomcp/
     ├── Launcher.java              # main(); does NOT extend Application
@@ -437,23 +437,23 @@ AI improves titles and descriptions ONLY. Never changes SQL, params, tool names.
 - Not configured: button disabled with tooltip; stage SKIPPED.
 
 ## 14. Milestones and acceptance
-Build strictly in order; each ends with green tests and a `docs/DECISIONS.md` note for any deviation.
+Build strictly in order; each ends with green tests and a the Design Decisions section of `report/SchemaToMCP-Report.pdf` note for any deviation.
 
 - **M0 skeleton**: Maven project, Java 21, deps per section 4, `Launcher` starting an empty JavaFX window, `--cli` prints usage, `sample-db/shop.sql`, README with `docker run` command for Postgres. Accept: `mvn -q verify` passes; `mvn javafx:run` opens window; `java -jar target/schema-to-mcp.jar --cli --help` prints usage.
 - **M1 pool + introspection**: ConnectionConfig, SimpleConnectionPool, SchemaIntrospector, model records, TypeResolver. Accept: pool unit tests pass; integration test vs shop.sql returns exact expected tables/columns/PKs/FKs (composite PK on order_items)/uniques/indexes/enum values; introspection uses >1 worker thread (test asserts it).
 - **M2 planner**: NamingStrategy, QueryBuilder, ToolPlanner, Selection defaults, PlanFile. Accept: golden test: planning shop.sql yields exactly section 16.2 tools (names, order, SQL); determinism test; hidden column never in any SQL/schema; reserved-word table quoted; plan file round-trips and has no password.
 - **M3 validate/render/compile/publish/CLI**: QueryValidator, CodeGenerator + templates, CompileChecker, AtomicPublisher, Manifest, CliMain. Accept: `--cli` generates from shop.sql; all queries pass EXPLAIN; sources compile in-process; `mvn -q package` in output works; injected exception during RENDER leaves no output and no staging dir; `--overwrite` backs up existing; manifest hashes match.
-- **M4 generated server protocol**: templates for McpServer, dispatcher, transports, Database, tools. Accept: integration test starts generated jar in HTTP and stdio mode and runs initialize, tools/list, tools/call for >=1 tool of each kind; error codes verified; stdout only JSON-RPC lines in stdio mode; MCP Inspector check documented in `docs/DEMO.md`.
+- **M4 generated server protocol**: templates for McpServer, dispatcher, transports, Database, tools. Accept: integration test starts generated jar in HTTP and stdio mode and runs initialize, tools/list, tools/call for >=1 tool of each kind; error codes verified; stdout only JSON-RPC lines in stdio mode; MCP Inspector check documented in the report.
 - **M5 GUI shell, Connect, Schema Map**: MainWindow, FxProgressAdapter, ConnectScreen, SchemaMapScreen, MermaidView, ErDiagramBuilder. Accept: connect, pick schema, progress, ER diagram offline, toggles update diagram, UI responsive during introspection, Cancel works.
 - **M6 Tool Map + Generate**: ToolMapScreen, ToolDiagramBuilder, GenerateScreen. Accept: diagram renders; live name validation; per-stage progress + log; Cancel during RENDER rolls back; success card shows timing + speedup.
 - **M7 Test screen**: ServerProcess, McpTestClient, TestScreen. Accept: start server, live tools list, call `get_customer_by_id id=1` returns row, missing id gives isError; closing app kills server.
 - **M8 AI**: AiClient, OpenAiCompatibleClient, DescriptionEnhancer, GUI diff, `--ai`. Accept: unconfigured => SKIPPED and all works; mock HTTP server test shows parallel per-table requests; bad JSON falls back; SQL unchanged.
-- **M9 polish/demo**: README with screenshots, `docs/DEMO.md` (maps each advanced concept to class+method), cleanup.
+- **M9 polish/demo**: README with screenshots, the report (maps each advanced concept to class+method), cleanup.
 
 Definition of done: all acceptance pass; `mvn verify` green; no `javafx` imports outside `gui` and `app/GuiMain`; no password/API key/credential URL in any generated file, plan file or log (test greps output for test password).
 
 ## 15. Testing
-Unit: TypeResolver, NamingStrategy, QueryBuilder, ToolPlanner, Template, SimpleConnectionPool (fake connections), AtomicPublisher (`@TempDir`), JSON-RPC parsing. Integration: introspection, validation, CLI generation, generated server over stdio+HTTP (Testcontainers `PostgreSQLContainer` loading `sample-db/shop.sql`). Golden files: `src/test/resources/golden/shop-plan.json`, rendered `CustomerTools.java`; `-Dgolden.update=true` regenerates. GUI: manual checklist in `docs/DEMO.md`. Fallback when Docker unavailable: read `TEST_DB_URL`, `TEST_DB_USER`, `TEST_DB_PASSWORD`; if neither, skip with JUnit `Assumptions`.
+Unit: TypeResolver, NamingStrategy, QueryBuilder, ToolPlanner, Template, SimpleConnectionPool (fake connections), AtomicPublisher (`@TempDir`), JSON-RPC parsing. Integration: introspection, validation, CLI generation, generated server over stdio+HTTP (Testcontainers `PostgreSQLContainer` loading `sample-db/shop.sql`). Golden files: `src/test/resources/golden/shop-plan.json`, rendered `CustomerTools.java`; `-Dgolden.update=true` regenerates. GUI: manual checklist in the report. Fallback when Docker unavailable: read `TEST_DB_URL`, `TEST_DB_USER`, `TEST_DB_PASSWORD`; if neither, skip with JUnit `Assumptions`.
 
 ## 16. Sample database
 
@@ -522,16 +522,16 @@ get_product_by_sku(sku)
 list_products(limit?, offset?)
 list_products_by_active(active, limit?, offset?)
 ```
-16 tools. Order: tables by name (customers, order_items, orders, products), then kind order from 9.2, then column name. `products.attributes` (jsonb) returned but not filterable. `order_items.order_id` is an FK so it yields LIST_BY_FK, not LIST_BY_COLUMN. If the planner disagrees with this list, fix the planner, not the list, unless section 9 is contradictory; then record in `docs/DECISIONS.md` and update the golden file.
+16 tools. Order: tables by name (customers, order_items, orders, products), then kind order from 9.2, then column name. `products.attributes` (jsonb) returned but not filterable. `order_items.order_id` is an FK so it yields LIST_BY_FK, not LIST_BY_COLUMN. If the planner disagrees with this list, fix the planner, not the list, unless section 9 is contradictory; then record in the Design Decisions section of `report/SchemaToMCP-Report.pdf` and update the golden file.
 
 ## 17. Implementation rules
 1. Read this whole spec first. Work milestone by milestone. 
-2. No dependencies beyond section 4 without a reason in `docs/DECISIONS.md`.
+2. No dependencies beyond section 4 without a reason in the Design Decisions section of `report/SchemaToMCP-Report.pdf`.
 3. Engine free of JavaFX. UI updates only via `FxProgressAdapter` + `Platform.runLater`.
 4. Never build SQL by concatenating values. Identifiers quoted via `QueryBuilder.quoteIdent`. Values always `?`.
 5. Never log/write passwords or API keys. Mask as `****` in `toString()`.
 6. Implement custom pool, parallel introspection, parallel validation, atomic publish, HTTP test client by hand (graded).
 7. Small classes (< ~300 lines). Public classes/methods get Javadoc.
-8. Ambiguity: pick the simplest option satisfying acceptance; record in `docs/DECISIONS.md`.
+8. Ambiguity: pick the simplest option satisfying acceptance; record in the Design Decisions section of `report/SchemaToMCP-Report.pdf`.
 9. Do not implement anything in 3.2.
 10. Every bug fix gets a regression test.

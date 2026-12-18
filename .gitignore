@@ -27,3 +27,4 @@ buildNumber.properties
 .env
 .*.staging-*/
 *.bak-*/
+report/report.html

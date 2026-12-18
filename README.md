@@ -211,8 +211,7 @@ warning is logged. The API key is never printed, logged or written to any file.
 ## Documentation
 
 - [SPEC.md](SPEC.md) — full build specification
-- [docs/DECISIONS.md](docs/DECISIONS.md) — deviation log
-- [docs/DEMO.md](docs/DEMO.md) — demo script and manual checklists
+- [report/SchemaToMCP-Report.pdf](report/SchemaToMCP-Report.pdf) — project report (design, concepts, decisions, future work)
 
 ## Third-party code
 
